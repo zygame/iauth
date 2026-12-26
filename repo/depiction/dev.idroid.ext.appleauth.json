@@ -21,12 +21,12 @@
         {
           "class": "DepictionTableTextView",
           "title": "Version",
-          "text": "0.4.3"
+          "text": "0.4.5-duo1"
         },
         {
           "class": "DepictionTableTextView",
           "title": "Updated",
-          "text": "2026-12-25"
+          "text": "2026-12-26"
         },
         {
           "class": "DepictionTableTextView",
@@ -36,7 +36,7 @@
         {
           "class": "DepictionTableTextView",
           "title": "Target",
-          "text": "iDroid (iOS 27.2.1)"
+          "text": "iDroid / O3 (iOS 27.2.1, iPhone & iPhone Duo)"
         },
         {
           "class": "DepictionTableTextView",
@@ -49,12 +49,12 @@
         {
           "class": "DepictionTableButtonView",
           "title": "Source Code & User Guide",
-          "action": "https://github.com/tiann/iauth"
+          "action": "https://github.com/zygame/iauth"
         },
         {
           "class": "DepictionTableButtonView",
           "title": "GitHub Releases",
-          "action": "https://github.com/tiann/iauth/releases"
+          "action": "https://github.com/zygame/iauth/releases"
         }
       ]
     }

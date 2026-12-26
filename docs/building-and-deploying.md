@@ -76,13 +76,16 @@ python3 -B scripts/test_deploy.py
 
 The read-only check needs no deb. For installation place the matching release
 deb in `out/` using the filename from build.sh, or add `--build` on macOS.
-The installer requires adb run-as, checks the selected guest and SystemVersion,
-O3 switches, kernel and dpkg, streams the package into private guest storage,
-and checks the installed version and status before relaunch. For a release APK
-without run-as use Sileo inside the selected guest instead.
+The installer uses adb `run-as` (falling back to `su` on rooted devices for
+non-debuggable APKs), stops lingering guest daemons before install, checks the
+selected guest and SystemVersion, O3 switches, kernel and dpkg, streams the
+package into private guest storage, and checks the installed version and status
+before relaunch. For a non-rooted release APK without `run-as`, use Sileo inside
+the selected guest (`https://new.zyga.me/iauth/`) instead.
 
 O3's Duo loader accepts arm64 and arm64e alongside arm64e_x1. Keep the existing
-architecture split. Mock tests cover deployment only. On hardware boot normally
+architecture split. Fork release `0.4.5-duo1` merges upstream `tiann/iauth v0.4.5`.
+Mock tests cover deployment only. On hardware boot normally
 and run `/var/jb/usr/libexec/idroid-auth-selftest` before testing account services.
 Duo login, iCloud and App Store functionality have not been verified.
 

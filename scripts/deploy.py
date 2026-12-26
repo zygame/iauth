@@ -23,14 +23,38 @@ def shell(*args, stdin=None):
                           stdin=stdin or subprocess.DEVNULL, stdout=subprocess.PIPE).stdout
 
 
+def make_runner(app):
+    probe = subprocess.run(["adb", "shell", "-T", f"run-as {shlex.quote(app)} true"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if probe.returncode == 0:
+        def run_as(*cmd, **kwargs):
+            return shell("run-as", app, *cmd, **kwargs)
+        return run_as
+
+    print(f"==> {app} is not debuggable; falling back to su...", flush=True)
+    uid_probe = subprocess.run(
+        ["adb", "shell", "-T", f"su -c {shlex.quote(f'stat -c %u /data/user/0/{app}/files')}"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    uid = uid_probe.stdout.decode().strip()
+    if uid_probe.returncode != 0 or not uid.isdigit():
+        raise SystemExit(
+            f"Cannot access {app} via run-as or su. Use Sileo inside the selected guest for non-rooted release APKs."
+        )
+
+    def run_su(*cmd, **kwargs):
+        inner = f"cd /data/user/0/{app} && " + " ".join(shlex.quote(str(a)) for a in cmd)
+        return shell("su", uid, "-c", inner, **kwargs)
+    return run_su
+
+
 def deploy(args):
     app = APPS[args.app]
     model, build, home = GUESTS[args.guest]
     root = home + "/root"
     jb = root + "/private/var/jb"
 
-    def run(*cmd, **kwargs):
-        return shell("run-as", app, *cmd, **kwargs)
+    run = make_runner(app)
 
     if args.build:
         subprocess.run([str(ROOT / "build.sh")], check=True)
@@ -81,6 +105,22 @@ def deploy(args):
     # Stream into private storage. Android cannot follow guest-absolute /var links.
     with deb.open("rb") as data:
         shell("am", "force-stop", app)
+        try:
+            run("sh", "-c", '''
+                for p in $(ps -o pid= -u $(id -u) 2>/dev/null || true); do
+                    [ "$p" = "$$" ] && continue
+                    [ "$p" = "$PPID" ] && continue
+                    comm=$(cat "/proc/$p/comm" 2>/dev/null || true)
+                    case "$comm" in
+                        sh|run-as|su|ps|cat|grep) continue ;;
+                        *libikernel*|*ikernel*|launchd|idroid-anisette*|idroid-nacd*)
+                            kill -9 "$p" 2>/dev/null || true
+                            ;;
+                    esac
+                done
+            ''')
+        except subprocess.CalledProcessError:
+            pass
         result = run("sh", "-ec", '''
             kernel=$1 home=$2 jb=$3 package=$4
             mkdir -p "$home/dev/dpkg" "$jb/tmp"

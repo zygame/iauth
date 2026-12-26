@@ -118,6 +118,35 @@ eval "$(printf '%s' "$3" | sed 's/^run-as /run_as /')"
             deploy.deploy(self.args)
         self.assertFalse(Path("calls").exists())
 
+    def test_su_fallback(self):
+        self.guest()
+        self.write("adb", f'''#!/bin/sh
+set -eu
+test "$1 $2" = "shell -T"
+run_as() {{ return 1; }}
+su() {{
+    if [ "$1" = -c ]; then
+        echo "su_stat:$2" >> calls
+        echo 10483
+    else
+        echo "su_uid:$1" >> calls
+        shift 2
+        cmd=$(printf '%s' "$1" | sed 's|/data/user/0/dev\\.idroid\\.o3|{self.base}|g')
+        eval "$cmd"
+    fi
+}}
+pm() {{ echo "package:$PWD/base.apk"; }}
+am() {{ echo "$@" >> calls; }}
+eval "$3"
+''')
+        deploy.deploy(self.args)
+        calls = Path("calls").read_text()
+        self.assertIn("su_stat:stat -c %u /data/user/0/dev.idroid.o3/files", calls)
+        self.assertIn("su_uid:10483", calls)
+        self.assertIn("force-stop dev.idroid.o3", calls)
+        self.assertIn("--root files/duo/root --scratch files/duo/dev/dpkg", calls)
+        self.assertIn("start -n dev.idroid.o3/dev.idroid.panel.MainActivity", calls)
+
 
 if __name__ == "__main__":
     unittest.main()

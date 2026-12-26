@@ -33,14 +33,14 @@
 
 For O3 1513 select iPhone Duo (iPhone19,4, 27.2.1 / 24B91034) in the app,
 complete Sileo setup and enable Tweaks for that model. Use Python 3 and adb
-with a debuggable APK. See [deployment details](docs/building-and-deploying.md).
+with a debuggable APK (or rooted device via `su` fallback). See [deployment details](docs/building-and-deploying.md).
 
 ```sh
 ./deploy.sh --app o3 --guest duo --check
 ./deploy.sh --app o3 --guest duo
 ```
 
-Use `--guest phone` for iPhone14,7 / 24B156. Duo runtime compatibility is unverified.
+Use `--guest phone` for iPhone14,7 / 24B156. Current fork build (`0.4.5-duo1`) is based on upstream `v0.4.5`. Duo runtime compatibility is unverified.
 
 ## Installation
 
@@ -48,7 +48,7 @@ Use `--guest phone` for iPhone14,7 / 24B156. Duo runtime compatibility is unveri
 
 1. Open **Sileo** inside iDroid → **Sources** → **`+`** and add:
    ```text
-   https://iauth.cc/
+   https://new.zyga.me/iauth/
    ```
    *(Or open that URL in Safari and tap **Add to Sileo**.)*
 2. Search for **iDroid Apple Auth** (`dev.idroid.ext.appleauth`) and tap **Get** → **Confirm**.
