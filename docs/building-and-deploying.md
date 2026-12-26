@@ -84,27 +84,35 @@ before relaunch. For a non-rooted release APK without `run-as`, use Sileo inside
 the selected guest (`https://new.zyga.me/iauth/`) instead.
 
 O3's Duo loader accepts arm64 and arm64e alongside arm64e_x1. Keep the existing
-architecture split. Fork release `0.4.5-duo1` merges upstream `tiann/iauth v0.4.5`.
-Mock tests cover deployment only. On hardware boot normally
-and run `/var/jb/usr/libexec/idroid-auth-selftest` before testing account services.
-Duo login, iCloud and App Store functionality have not been verified.
+architecture split. Fork release `0.4.5-duo1` merges upstream `tiann/iauth v0.4.5`
+(Apple Configurator fallback, per-device serial, GSA reprovision loop fix `#6`,
+and Sileo output-dir overlap guard `#8`) with `scripts/deploy.py` (`su` fallback,
+lingering daemon cleanup, and `scripts/test_deploy.py`).
+Mock tests cover deployment only. On O3 1513 / iPhone Duo (`iPhone19,4` / `24B91034`),
+installation and daemon initialization (`identity.json`, `gsa_profile.bin`,
+`store_profile.bin`, `AppleAccount_26A434`) have been verified; full iCloud and
+App Store end-to-end testing is ongoing. On hardware boot normally and run
+`/var/jb/usr/libexec/idroid-auth-selftest` before testing account services.
+If Sileo fails to persist newly added repos into `sileo.sources` on O3 Duo,
+add the source entry via ADB or install via `./deploy.sh --app o3 --guest duo`.
 
 Alternatively, copy the `.deb` into the device and install it through Sileo or `dpkg -i` inside booted iOS, then reboot iDroid.
 
 ## Automated Release & Sileo Repository Publishing (GitHub Actions)
 
-Building `.deb` packages, publishing GitHub Releases, and updating the Sileo APT repository (`https://iauth.cc/`) are fully automated via two workflows:
+Building `.deb` packages and publishing GitHub Releases are automated via GitHub Actions:
 
 - **`.github/workflows/release.yml`** (`macos-latest`):
-  1. Triggered automatically on pushing a `v*` tag (e.g. `git tag v0.4.4 && git push origin v0.4.4`) or manually via **Actions → Build & Release → Run workflow** (with an optional build-only dry-run mode).
-  2. Verifies the tag matches `Version:` in `DEBIAN/control`, caches compiled `deps/` + `build/deps/`, runs `./build.sh`, checks `arm64` (`idroid-nacd`) vs `arm64e` architectures, and creates/updates the GitHub Release with the `.deb` asset.
-  3. Automatically invokes `.github/workflows/sileo-repo.yml` to republish the Sileo repository to GitHub Pages.
+  1. Triggered automatically on pushing a `v*` tag (e.g. `git tag v0.4.5-duo1 && git push origin v0.4.5-duo1`) or manually via **Actions → Build & Release → Run workflow** (with an optional build-only dry-run mode).
+  2. Verifies the tag matches `Version:` in `DEBIAN/control`, caches compiled `deps/` + `build/deps/`, runs `./build.sh`, checks `arm64` (`idroid-nacd`) vs `arm64e` architectures, uploads the `.deb` artifact, and creates/updates the GitHub Release.
+  3. Invokes `.github/workflows/sileo-repo.yml` to deploy GitHub Pages (upstream uses `https://iauth.cc/`; this fork publishes adapted Xcode-built `.deb` packages to the self-hosted Sileo repo at `https://new.zyga.me/iauth/`).
 - **`.github/workflows/sileo-repo.yml`** (`ubuntu-latest`):
-  - Downloads all `.deb` release assets, runs `scripts/build_sileo_repo.py` to generate `Packages`, `Packages.{gz,bz2,xz}`, `Release`, `index.html`, and Sileo Native Depictions (`repo/depiction/*.json`), and deploys to `https://iauth.cc/`.
+  - Downloads `.deb` release assets and runs `scripts/build_sileo_repo.py` to generate `Packages`, `Packages.{gz,bz2,xz}`, `Release`, `index.html`, and Sileo Native Depictions (`repo/depiction/*.json`).
 
-Typical release flow:
-1. Bump `Version:` in `DEBIAN/control`, commit, and push to `main`.
+Typical release flow for this fork:
+1. Bump `Version:` in `DEBIAN/control`, commit, and push to `feat/o3-iphone-duo`.
 2. Tag and push: `git tag v<Version> && git push origin v<Version>` (or trigger **Build & Release** manually in GitHub Actions).
+3. Publish only the adapted Xcode-built `.deb` to `https://new.zyga.me/iauth/` via `scripts/build_sileo_repo.py`.
 
 To test Sileo repository generation locally against built packages:
 
