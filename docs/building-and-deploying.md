@@ -58,7 +58,33 @@ ANDROID_SERIAL=<device-serial> ./deploy.sh
 ANDROID_SERIAL=<device-serial> ./deploy.sh --no-launch
 ```
 
-`./deploy.sh` pushes the `.deb` to `/data/local/tmp/appleauth.deb`, stops running `dev.idroid.panel` and guest daemons, installs the package offline via `libikernel.so --sileo /var/jb/usr/bin/dpkg -i`, verifies `dpkg -s dev.idroid.ext.appleauth`, cleans up temporary files, and relaunches `dev.idroid.panel`.
+Python 3 and adb are required. Defaults are `--app panel --guest phone`.
+For O3 1513 use `--app o3` (dev.idroid.o3) and select the corresponding guest
+in the app first. Enable Sileo and Tweaks for that model, finish setup and
+save your work. Exit safe mode. The installer stops the entire Android app.
+
+| Guest | Model | iOS 27.2.1 build | Android guest root |
+|---|---|---|---|
+| phone | iPhone14,7 | 24B156 | files/root |
+| duo | iPhone19,4 | 24B91034 | files/duo/root |
+
+```sh
+./deploy.sh --app o3 --guest duo --check
+./deploy.sh --app o3 --guest duo --no-launch
+python3 -B scripts/test_deploy.py
+```
+
+The read-only check needs no deb. For installation place the matching release
+deb in `out/` using the filename from build.sh, or add `--build` on macOS.
+The installer requires adb run-as, checks the selected guest and SystemVersion,
+O3 switches, kernel and dpkg, streams the package into private guest storage,
+and checks the installed version and status before relaunch. For a release APK
+without run-as use Sileo inside the selected guest instead.
+
+O3's Duo loader accepts arm64 and arm64e alongside arm64e_x1. Keep the existing
+architecture split. Mock tests cover deployment only. On hardware boot normally
+and run `/var/jb/usr/libexec/idroid-auth-selftest` before testing account services.
+Duo login, iCloud and App Store functionality have not been verified.
 
 Alternatively, copy the `.deb` into the device and install it through Sileo or `dpkg -i` inside booted iOS, then reboot iDroid.
 

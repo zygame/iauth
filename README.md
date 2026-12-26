@@ -29,6 +29,19 @@
 
 ---
 
+## O3 / iPhone Duo (experimental deployment)
+
+For O3 1513 select iPhone Duo (iPhone19,4, 27.2.1 / 24B91034) in the app,
+complete Sileo setup and enable Tweaks for that model. Use Python 3 and adb
+with a debuggable APK. See [deployment details](docs/building-and-deploying.md).
+
+```sh
+./deploy.sh --app o3 --guest duo --check
+./deploy.sh --app o3 --guest duo
+```
+
+Use `--guest phone` for iPhone14,7 / 24B156. Duo runtime compatibility is unverified.
+
 ## Installation
 
 ### Option 1: Install via Sileo Repository (Recommended)
