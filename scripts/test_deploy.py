@@ -26,8 +26,8 @@ class Deployment(unittest.TestCase):
         self.write("lib/arm64/libikernel.so", '''#!/bin/sh
 set -eu
 echo "$@" >> calls
-if [ "$9" = -i ]; then
-    test "$(cat "$2/private${10}")" = payload
+if [ "$9" = --no-triggers ] && [ "$10" = -i ]; then
+    test "$(cat "$2/private${11}")" = payload
 else
     printf 'Package: test\nStatus: install ok installed\nVersion: 1\n'
 fi
@@ -71,6 +71,7 @@ eval "$(printf '%s' "$3" | sed 's/^run-as /run_as /')"
         calls = Path("calls").read_text()
         self.assertIn("force-stop dev.idroid.o3", calls)
         self.assertIn("--root files/duo/root --scratch files/duo/dev/dpkg", calls)
+        self.assertIn("--no-triggers -i /var/jb/tmp/iauth.", calls)
         self.assertIn("start -n dev.idroid.o3/dev.idroid.panel.MainActivity", calls)
         self.assertFalse(Path("files/root").exists())
         self.assertFalse(list(Path("files/duo/root/private/var/jb/tmp").iterdir()))

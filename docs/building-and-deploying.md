@@ -13,7 +13,7 @@ Third-party sources are fetched and verified automatically by `./fetch_deps.sh` 
 | Dependency | Pinned Ref / Verification | License | Notes |
 | --- | --- | --- | --- |
 | `apple-auth/apple-auth` | `v0.1.3` (`98c862f7bebc...`) | MIT | Patched with `patches/apple-auth-per-dsid.patch` for per-DSID Store V1 (`X-Apple-MD`). |
-| `WindySha/iOSStore` | `9883225cbacb...` | MIT | `core`/`emu`/`assets`/`sap` subset used by `idroid-nacd`. |
+| `WindySha/iOSStore` | `9883225cbacb...` | MIT | `core`/`emu`/`assets`/`sap` subset used by `idroid-nacd`; `fairplay`/`current` offline-decrypt subset used by `idroid-fairplayd`. |
 | `unicorn-engine/unicorn` | `v2.1.1` (`d568885d64c8...`) | GPL-2.0-or-later | Built for `aarch64` target only. |
 | `Mbed-TLS/mbedtls` | `3.6.2` (SHA-256 verified) | Apache-2.0 | Crypto + X.509 static libraries. |
 
@@ -27,6 +27,7 @@ Third-party sources are fetched and verified automatically by `./fetch_deps.sh` 
 - **Pure `arm64` non-PAC** (`-target arm64-apple-ios27.0`):
   - `libunicorn_arm64.a`: Patched in a temporary build directory to disable `USE_MAP_JIT`, shrink `DEFAULT_CODE_GEN_BUFFER_SIZE_1` to `32 MiB`, allocate `PROT_READ | PROT_WRITE`, and toggle `mprotect(RW <-> RX)` for strict W^X on iOS `arm64`. Verified with `lipo -info` to ensure no `arm64e` slice.
   - `libipa_nac_ios.a`: Compiled from the `iOSStore` `core`, `emu`, `assets`, and `sap` sources.
+  - `libipa_fairplay_ios.a`: Compiled from the `iOSStore` `fairplay/*` (including `current/*`) and `core/plist.cpp` sources. It links with the `libipa_nac_ios.a` core objects in `idroid-fairplayd`; its host test suite is iOSStore's `tests/fairplay` (public vectors + synthetic encrypted IPA).
 
 To force a clean rebuild of cached dependencies, remove `build/deps/`.
 
@@ -42,6 +43,8 @@ What `./build.sh` does:
 3. Compiles and ad-hoc signs (`codesign -f -s -`):
    - `idroid-anisetted`, `TweakInject.dylib`, `AuthCompat.dylib`, `idroid-auth-selftest` (with `selftest.entitlements`) as `arm64e`
    - `idroid-nacd` as pure `arm64` non-PAC
+   - `idroid-fairplayd` as pure `arm64` non-PAC (no JIT; offline FairPlay decrypt)
+   - `AppleAuthImporter.app` as `arm64e` UIKit, installed at `/var/jb/Applications/`
 4. Copies static plists from `pkg/var/` and validates them with `plutil -lint`.
 5. Packs `out/dev.idroid.ext.appleauth_<Version>_iphoneos-arm64.deb`.
 
@@ -76,23 +79,31 @@ python3 -B scripts/test_deploy.py
 
 The read-only check needs no deb. For installation place the matching release
 deb in `out/` using the filename from build.sh, or add `--build` on macOS.
-The installer uses adb `run-as` (falling back to `su` on rooted devices for
-non-debuggable APKs), stops lingering guest daemons before install, checks the
-selected guest and SystemVersion, O3 switches, kernel and dpkg, streams the
-package into private guest storage, and checks the installed version and status
-before relaunch. For a non-rooted release APK without `run-as`, use Sileo inside
-the selected guest (`https://new.zyga.me/iauth/`) instead.
+`scripts/deploy.py` replaces the shell flow with the same steps: it uses adb
+`run-as` (falling back to `su` on rooted devices for non-debuggable APKs), stops
+running `dev.idroid.panel` and lingering guest daemons before install (including
+`idroid-fairplayd`), checks the selected guest and SystemVersion, O3 switches,
+kernel and dpkg, streams the package into private guest storage, installs it
+offline via `libikernel.so --sileo /var/jb/usr/bin/dpkg --no-triggers -i`
+(skipping offline `uicache` triggers so the `.wake` FIFO does not block while
+iDroid is stopped; iDroid re-syncs `/var/jb/Applications/*.app` automatically on
+boot), and checks the installed version and status before relaunch. For a
+non-rooted release APK without `run-as`, use Sileo inside the selected guest
+(`https://new.zyga.me/iauth/`) instead.
 
 O3's Duo loader accepts arm64 and arm64e alongside arm64e_x1. Keep the existing
-architecture split. Fork release `0.4.5-duo1` merges upstream `tiann/iauth v0.4.5`
+architecture split. Fork release `0.6.0-duo1` merges upstream `tiann/iauth v0.6.0`
 (Apple Configurator fallback, per-device serial, GSA reprovision loop fix `#6`,
-and Sileo output-dir overlap guard `#8`) with `scripts/deploy.py` (`su` fallback,
-lingering daemon cleanup, and `scripts/test_deploy.py`).
+Sileo output-dir overlap guard `#8`, offline FairPlay decryption with the iAuth
+importer app, and the bilingual documentation website) with `scripts/deploy.py`
+(`su` fallback, lingering daemon cleanup, `--no-triggers` install, and
+`scripts/test_deploy.py`).
 Mock tests cover deployment only. On O3 1513 / iPhone Duo (`iPhone19,4` / `24B91034`),
 installation and daemon initialization (`identity.json`, `gsa_profile.bin`,
 `store_profile.bin`, `AppleAccount_26A434`) have been verified; full iCloud and
-App Store end-to-end testing is ongoing. On hardware boot normally and run
-`/var/jb/usr/libexec/idroid-auth-selftest` before testing account services.
+App Store end-to-end testing is ongoing, and the v0.6.0 FairPlay / iAuth
+additions have not yet been exercised on the Duo. On hardware boot normally and
+run `/var/jb/usr/libexec/idroid-auth-selftest` before testing account services.
 If Sileo fails to persist newly added repos into `sileo.sources` on O3 Duo,
 add the source entry via ADB or install via `./deploy.sh --app o3 --guest duo`.
 
@@ -103,11 +114,11 @@ Alternatively, copy the `.deb` into the device and install it through Sileo or `
 Building `.deb` packages and publishing GitHub Releases are automated via GitHub Actions:
 
 - **`.github/workflows/release.yml`** (`macos-latest`):
-  1. Triggered automatically on pushing a `v*` tag (e.g. `git tag v0.4.5-duo1 && git push origin v0.4.5-duo1`) or manually via **Actions → Build & Release → Run workflow** (with an optional build-only dry-run mode).
-  2. Verifies the tag matches `Version:` in `DEBIAN/control`, caches compiled `deps/` + `build/deps/`, runs `./build.sh`, checks `arm64` (`idroid-nacd`) vs `arm64e` architectures, uploads the `.deb` artifact, and creates/updates the GitHub Release.
-  3. Invokes `.github/workflows/sileo-repo.yml` to deploy GitHub Pages (upstream uses `https://iauth.cc/`; this fork publishes adapted Xcode-built `.deb` packages to the self-hosted Sileo repo at `https://new.zyga.me/iauth/`).
+  1. Triggered automatically on pushing a `v*` tag (e.g. `git tag v0.6.0-duo1 && git push origin v0.6.0-duo1`) or manually via **Actions → Build & Release → Run workflow** (with an optional build-only dry-run mode).
+  2. Verifies the tag matches `Version:` in `DEBIAN/control`, caches compiled `deps/` + `build/deps/`, runs `./build.sh`, checks `arm64` (`idroid-nacd`, `idroid-fairplayd`) vs `arm64e` (`idroid-anisetted`, `TweakInject.dylib`, `AuthCompat.dylib`, `idroid-auth-selftest`, `AppleAuthImporter.app`) architectures, uploads the `.deb` artifact, and creates/updates the GitHub Release.
+  3. Invokes `.github/workflows/sileo-repo.yml` to deploy GitHub Pages (upstream uses `https://iauth.cc/`; this fork publishes adapted Xcode-built `.deb` packages and the bilingual website to the self-hosted Sileo repo at `https://new.zyga.me/iauth/`).
 - **`.github/workflows/sileo-repo.yml`** (`ubuntu-latest`):
-  - Downloads `.deb` release assets and runs `scripts/build_sileo_repo.py` to generate `Packages`, `Packages.{gz,bz2,xz}`, `Release`, `index.html`, and Sileo Native Depictions (`repo/depiction/*.json`).
+  - Downloads all `.deb` release assets, runs `scripts/build_sileo_repo.py` to generate `Packages`, `Packages.{gz,bz2,xz}`, `Release`, and Sileo Native Depictions (`repo/depiction/*.json`), renders the website from `site/`, and deploys it.
 
 Typical release flow for this fork:
 1. Bump `Version:` in `DEBIAN/control`, commit, and push to `feat/o3-iphone-duo`.
@@ -120,5 +131,17 @@ To test Sileo repository generation locally against built packages:
 python3 scripts/build_sileo_repo.py \
   --debs-dir out \
   --out-dir out/sileo-repo \
-  --static-dir repo
+  --static-dir repo \
+  --site-dir site
+python3 -m http.server -d out/sileo-repo   # then open http://localhost:8000/
+python3 -m unittest discover -s tests      # links, anchors, translations, structured data
 ```
+
+### Website (`site/`)
+
+`scripts/build_site.py` (standard library only) turns `site/` into the pages of the Sileo repository website (upstream: `https://iauth.cc/`, this fork: `https://new.zyga.me/iauth/`), with the version, size and SHA-256 of the newest `.deb` filled in:
+
+- `site/pages/en/*.html` and `site/pages/zh/*.html` hold one page each: `title`, `description`, `heading`, `nav`, `lede` and `updated`, a `---` line, then the HTML. Change both languages together and set `updated`, which becomes `lastmod` in the sitemap; the tests fail if the sections of the two differ.
+- `site/site.json` has the interface strings and the order of the guides. A new guide is a file in each language plus its name there.
+- A `<section data-faq>` or `<details data-faq>` also becomes a question in the page's `FAQPage` data. Canonical and `hreflang` links, breadcrumbs, `sitemap.xml` and `robots.txt` are generated. `site/llms.txt` is a summary for AI tools: update it when a fact on the pages changes.
+- CSS, script, icons and share images are in `repo/assets/`; `site/og.html` is the source of the share images.

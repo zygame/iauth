@@ -9,7 +9,7 @@
       "views": [
         {
           "class": "DepictionMarkdownView",
-          "markdown": "`dev.idroid.ext.appleauth`（`zygame/iauth` 适配版，基于上游 `tiann/iauth v0.4.5`），面向 **iDroid / O3**（`iOS 27.2.1`，rootless `/var/jb`），无需连接 Mac 即可在设备端独立提供 Apple 账号、iCloud（含 2FA）与 App Store 兼容支持。\n\n### 本版改动（`0.4.5-duo1`）\n\n#### Fork 适配（`zygame/iauth`）\n- **O3 / iPhone Duo 部署脚本重写**：`deploy.sh` 转由 `scripts/deploy.py` 驱动，支持 `--app o3 --guest duo`（`iPhone19,4` / `24B91034`，`files/duo/root`）、只读预检 `--check`、`run-as` 不可用时自动回退 root `su`，以及安装前清理残留 guest 守护进程，附带单元测试。\n- **自建 Sileo 源与 Xcode 正式构建**：包元数据与链接切换至 `zygame/iauth` 及自建源 `https://new.zyga.me/iauth/`（仅托管适配版 `.deb`），通过 GitHub Actions `macos-latest` Xcode 正式编译。\n\n#### 合并上游 `tiann/iauth v0.4.3 → v0.4.5`\n- **Apple Configurator 通道兜底（v0.4.4）**：在 `idroid-anisetted` 新增独立 Configurator 通道；当 App Store 下载纯 iOS 应用报 *App Not Compatible* 或免费/重下遇到 `fail=2072` 时自动回退拉取通用 iOS `.ipa`。\n- **每机独立序列号（v0.4.4）**：移除 `idroid-nacd` 中硬编码共享硬件身份，并将 `X-Apple-I-SRL-NO` 贯穿至 GSA / AuthKit / AppleAccount 请求，使 Anisette 与 NAC 设备标识保持一致。\n- **GSA 拒签防死循环 & 按账号限流（v0.4.5, #6）**：修复 GSA 反复要求重签导致的死循环（改为指数退避后终止），并将 token 续期限流改为按账号独立 1 分钟窗口。\n- **Sileo 仓库构建保护（v0.4.5, #8）**：`build_sileo_repo.py` 清空输出目录前拒绝与输入目录重叠。\n\n### 当前状态与已知限制\n- 已在 O3 1513 / iPhone Duo（`iPhone19,4`，`24B91034`）完成部署与后台守护进程初始化（已生成 `identity.json`、`gsa_profile.bin`、`store_profile.bin`、`AppleAccount_26A434`）；iCloud 与 App Store 完整端到端兼容仍在持续测试。\n- FairPlay DRM 加密的 App Store 应用（`cryptid=1`）可下载安装但无法在 iDroid 上直接启动（不包含任何 Apple 二进制或 DRM 绕过）；未加密 IPA（`cryptid=0`）可正常启动。\n- O3 Duo 环境下若 Sileo 无法自动保存新加软件源，可通过 ADB 写入 `sileo.sources` 或使用 `./deploy.sh --app o3 --guest duo` 安装。\n\n> **安装或更新后请重启 iDroid / O3**，使后台守护进程与 Hook 生效。"
+          "markdown": "`dev.idroid.ext.appleauth`（`zygame/iauth` 适配版，基于上游 `tiann/iauth v0.6.0`），面向 **iDroid / O3**（`iOS 27.2.1`，rootless `/var/jb`），无需连接 Mac 即可在设备端独立提供 Apple 账号、iCloud（含 2FA）与 App Store 兼容支持。\n\n### 本版改动（`0.6.0-duo1`）\n\n#### Fork 适配（`zygame/iauth`）\n- **O3 / iPhone Duo 部署脚本重写**：`deploy.sh` 转由 `scripts/deploy.py` 驱动，支持 `--app o3 --guest duo`（`iPhone19,4` / `24B91034`，`files/duo/root`）、只读预检 `--check`、`run-as` 不可用时自动回退 root `su`，以及安装前清理残留 guest 守护进程（含 `idroid-fairplayd`），安装命令与上游一致使用 `dpkg --no-triggers -i`，附带单元测试。\n- **自建 Sileo 源与 Xcode 正式构建**：包元数据、说明页与文档站链接切换至 `zygame/iauth` 及自建源 `https://new.zyga.me/iauth/`（仅托管适配版 `.deb`），通过 GitHub Actions `macos-latest` Xcode 正式编译。\n\n#### 合并上游 `tiann/iauth v0.4.3 → v0.6.0`\n- **Apple Configurator 通道兜底（v0.4.4）**：在 `idroid-anisetted` 新增独立 Configurator 通道；下载纯 iOS 应用报 *App Not Compatible* 或免费/重下遇到 `fail=2072` 时自动回退拉取通用 iOS `.ipa`。\n- **每机独立序列号（v0.4.4）**：移除 `idroid-nacd` 中硬编码共享硬件身份，并将 `X-Apple-I-SRL-NO` 贯穿至 GSA / AuthKit / AppleAccount 请求，使 Anisette 与 NAC 设备标识保持一致。\n- **GSA 拒签防死循环 & 按账号限流（v0.4.5, #6）**：修复 GSA 反复要求重签导致的死循环（改为指数退避后终止），并将 token 续期限流改为按账号独立 1 分钟窗口。\n- **Sileo 仓库构建保护（v0.4.5, #8）**：`build_sileo_repo.py` 清空输出目录前拒绝与输入目录重叠。\n- **离线 FairPlay 解密（v0.6.0, #10）**：新增 `idroid-fairplayd`（`6968`，纯 `arm64`）与主屏幕 **iAuth** 导入应用（`AppleAuthImporter.app`）；导入自己的 `.fpauth`（Apple 芯片 Mac 导出）或 16 字节 iPhone 凭据后，可离线解密 App Store IPA 并交给正常安装流程。\n- **双语文档站（v0.6.0）**：`scripts/build_site.py` 将 `site/` 渲染为中英文网站（取代原单页 `repo/index.html`）。\n\n### 当前状态与已知限制\n- 已在 O3 1513 / iPhone Duo（`iPhone19,4`，`24B91034`）完成部署与后台守护进程初始化（已生成 `identity.json`、`gsa_profile.bin`、`store_profile.bin`、`AppleAccount_26A434`）；iCloud 与 App Store 完整端到端兼容仍在持续测试，v0.6.0 的 FairPlay / iAuth 功能尚未在 Duo 上实测。\n- 加密的 App Store 应用（`cryptid=1`）需导入**同一 Apple 账号**的授权后重新安装才能启动；未导入授权只能安装无法启动；未加密 IPA（`cryptid=0`）可正常启动。\n- FairPlay 授权文件属于账号级密钥，请勿分享；使用完毕后可在 iAuth 中清除授权。\n- O3 Duo 环境下若 Sileo 无法自动保存新加软件源，可通过 ADB 写入 `sileo.sources` 或使用 `./deploy.sh --app o3 --guest duo` 安装。\n\n> **安装或更新后请重启 iDroid / O3**，使后台守护进程与 Hook 生效。"
         },
         {
           "class": "DepictionSeparatorView"
@@ -21,12 +21,12 @@
         {
           "class": "DepictionTableTextView",
           "title": "Version",
-          "text": "0.4.5-duo1"
+          "text": "0.6.0-duo1"
         },
         {
           "class": "DepictionTableTextView",
           "title": "Updated",
-          "text": "2026-12-26"
+          "text": "2026-12-27"
         },
         {
           "class": "DepictionTableTextView",
@@ -41,7 +41,7 @@
         {
           "class": "DepictionTableTextView",
           "title": "Upstream",
-          "text": "tiann/iauth v0.4.5"
+          "text": "tiann/iauth v0.6.0"
         },
         {
           "class": "DepictionTableTextView",
@@ -50,6 +50,21 @@
         },
         {
           "class": "DepictionSeparatorView"
+        },
+        {
+          "class": "DepictionTableButtonView",
+          "title": "打开 iAuth",
+          "action": "idroidappleauth://import"
+        },
+        {
+          "class": "DepictionTableButtonView",
+          "title": "使用教程（中文）",
+          "action": "https://new.zyga.me/iauth/zh/"
+        },
+        {
+          "class": "DepictionTableButtonView",
+          "title": "Guides and Troubleshooting",
+          "action": "https://new.zyga.me/iauth/"
         },
         {
           "class": "DepictionTableButtonView",

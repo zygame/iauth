@@ -113,7 +113,7 @@ def deploy(args):
                     comm=$(cat "/proc/$p/comm" 2>/dev/null || true)
                     case "$comm" in
                         sh|run-as|su|ps|cat|grep) continue ;;
-                        *libikernel*|*ikernel*|launchd|idroid-anisette*|idroid-nacd*)
+                        *libikernel*|*ikernel*|launchd|idroid-anisette*|idroid-nacd*|idroid-fairplay*)
                             kill -9 "$p" 2>/dev/null || true
                             ;;
                     esac
@@ -131,7 +131,7 @@ def deploy(args):
                 "$kernel" --root "$home/root" --scratch "$home/dev/dpkg" \\
                     --panel-port 0 --sileo /var/jb/usr/bin/dpkg "$@"
             }
-            guest_dpkg -i "/var/jb/tmp/${stage##*/}/pkg.deb" >&2
+            guest_dpkg --no-triggers -i "/var/jb/tmp/${stage##*/}/pkg.deb" >&2
             guest_dpkg -s "$package"
         ''', "install", kernel, home, jb, package, stdin=data)
     fields = set(result.decode().splitlines())

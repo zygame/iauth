@@ -7,7 +7,9 @@ on:
     branches: [main]
     paths:
       - "repo/**"
+      - "site/**"
       - "scripts/build_sileo_repo.py"
+      - "scripts/build_site.py"
       - ".github/workflows/sileo-repo.yml"
   workflow_call:
     inputs:
@@ -105,12 +107,13 @@ jobs:
           BASE_URL="${BASE_URL%/}"
           BASE_URL="${BASE_URL/http:\/\//https://}"
           if [ -z "$BASE_URL" ]; then
-            BASE_URL="https://iauth.cc"
+            BASE_URL="https://new.zyga.me/iauth"
           fi
           python3 scripts/build_sileo_repo.py \
             --debs-dir downloaded_debs \
             --out-dir _site \
             --static-dir repo \
+            --site-dir site \
             --base-url "$BASE_URL"
           ls -la _site _site/debs
 
