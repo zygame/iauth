@@ -69,6 +69,17 @@ jobs:
           echo "should_publish=$SHOULD_PUBLISH" >> "$GITHUB_OUTPUT"
           echo "Package version: $VERSION (tag: $TAG, publish: $SHOULD_PUBLISH)"
 
+      - name: Validate DEBIAN/control formatting
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          raw = Path("DEBIAN/control").read_bytes()
+          if b"\r" in raw:
+              raise SystemExit("error: DEBIAN/control must use LF line endings")
+          if not raw.endswith(b"\n"):
+              raise SystemExit("error: DEBIAN/control must end with a newline (dpkg-deb rejects the package otherwise)")
+          PY
+
       - name: Install build tools (cmake, ninja)
         run: |
           command -v cmake >/dev/null || brew install cmake
