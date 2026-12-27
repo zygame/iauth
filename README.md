@@ -9,7 +9,10 @@
 - **Apple Account & iCloud Sign-In (with 2FA)**: Sign in to your Apple Account in **Settings** directly on the device, including two-factor authentication and standalone on-device iCloud qualification.
 - **Clean Sign-Out**: Sign out from **Settings → Apple Account** cleanly without hanging on unavailable hardware services.
 - **App Store Browsing & Search**: Browse the App Store, search apps, view app icons, ratings, and account entitlements.
-- **App Purchase, Download & Installation**: Acquire and install free or purchased **Apple Silicon Mac-compatible** universal `.ipa` apps directly from the App Store.
+- **App Purchase, Download & Installation**: Acquire and install free or purchased universal `.ipa` apps directly from the App Store, including an Apple Configurator fallback channel (`v0.4.4+`) for iOS-only apps.
+- **Per-Device Identity & Stability (`v0.4.4–v0.4.5`)**:
+  - Uses per-device serial numbers (`X-Apple-I-SRL-NO`) shared across `idroid-anisetted`, `idroid-nacd`, and AuthKit/GSA/AppleAccount requests (hardcoded shared NAC defaults removed).
+  - Exponential backoff termination on repeated GSA reprovision requests and per-account renewal throttling (`#6`).
 - **Standalone & Privacy-Minded**:
   - Works completely on device after initial setup—no Mac relay needed.
   - Bundles **zero** Apple binaries (required macOS `AppleAccount` components are fetched on demand directly from Apple's official CDN and SHA-256 verified on device).
@@ -18,16 +21,41 @@
 ### Known Limitations
 
 - **Launching App Store DRM Apps (`cryptid=1`)**: App Store apps encrypted with FairPlay DRM can be downloaded and installed, but **cannot be launched** on iDroid. FairPlay DRM decryption / bypasses are intentionally out of scope. Unencrypted IPAs (`cryptid=0`) launch normally.
-- **iOS-Only Apps Opted Out of Apple Silicon Mac**: Some iOS apps whose publishers disabled Apple Silicon Mac availability (for example, WeChat, QQMail, or Xiaohongshu) will report *"App Not Compatible"* when downloaded from the App Store.
+- **iOS-Only Apps Opted Out of Apple Silicon Mac**: Since `v0.4.4`, when MacAppStore (`dt:1`) returns *App Not Compatible* or `fail=2072` on free/redownload purchases, `idroid-anisetted` automatically falls back to the standalone Apple Configurator channel; apps that require unavailable hardware services or DRM still will not launch.
 
 ---
 
 ## Requirements
 
-- **iDroid** running `iOS 27.2.1` (`24B156`, `iPhone14,7`) on an arm64 Android device with rootless `/var/jb` support (Sileo / `dpkg`).
+- **iDroid** running `iOS 27.2.1` (`24B156`, `iPhone14,7`) or **O3 1513 / iPhone Duo** (`24B91034`, `iPhone19,4`) on an arm64 Android device with rootless `/var/jb` support (Sileo / `dpkg`).
 - Internet access on the device (the first iCloud sign-in downloads ~55 MB from Apple's official CDN once to initialize on-device qualification and caches it locally).
 
 ---
+
+## O3 / iPhone Duo & Fork Changes (`0.4.5-duo1`)
+
+This fork (`zygame/iauth`, branch `feat/o3-iphone-duo`) merges upstream `tiann/iauth v0.4.5` and adds O3 / iPhone Duo deployment support plus self-hosted Sileo repository publishing.
+
+### Fork Adaptations (`zygame/iauth`)
+- **Python deployment tooling**: Replaced `deploy.sh` logic with `scripts/deploy.py` (with unit tests in `scripts/test_deploy.py`), supporting `--app o3 --guest duo` (`iPhone19,4` / `24B91034`, `files/duo/root`), read-only `--check`, root `su` fallback when `run-as` is unavailable, and lingering guest daemon cleanup before install.
+- **Self-hosted Sileo repository & Xcode CI build**: Switched package metadata and depictions to `zygame/iauth` and `https://new.zyga.me/iauth/` (hosting only adapted `.deb` builds compiled via GitHub Actions `macos-latest` Xcode).
+
+### Merged Upstream Changes (`tiann/iauth v0.4.3 → v0.4.5`)
+- **Apple Configurator fallback (`v0.4.4`)**: Added `/v1/configurator/{auth,acquire,erase}` in `idroid-anisetted` and automatic fallback in `auth_compat.mm` for iOS-only App Store apps.
+- **Per-device serial (`v0.4.4`)**: Removed hardcoded shared hardware defaults from `idroid-nacd` and propagated `X-Apple-I-SRL-NO` consistently across GSA / AuthKit / AppleAccount requests.
+- **GSA reprovision loop fix & per-account throttle (`v0.4.5`, #6)**: Prevented infinite reprovision loops via exponential backoff termination and switched renewal throttling to a per-account 1-minute window.
+- **Sileo repo output guard (`v0.4.5`, #8)**: `scripts/build_sileo_repo.py` now refuses `--out-dir` values that overlap `--debs-dir` or `--static-dir`.
+
+### Current Verification Status
+- Deployed and initialized on O3 1513 / iPhone Duo (`iPhone19,4` / `24B91034`): background daemons initialized (`identity.json`, `gsa_profile.bin`, `store_profile.bin`, and `AppleAccount_26A434` created). Full iCloud and App Store end-to-end verification is ongoing.
+- **Sileo source persistence note**: On O3 Duo, if Sileo fails to save newly added repos into `/var/jb/etc/apt/sources.list.d/sileo.sources` after exit, write the source entry via ADB or install directly with `./deploy.sh --app o3 --guest duo`.
+
+```sh
+./deploy.sh --app o3 --guest duo --check
+./deploy.sh --app o3 --guest duo
+```
+
+Use `--guest phone` for `iPhone14,7` / `24B156`. See [deployment details](docs/building-and-deploying.md).
 
 ## Installation
 
@@ -35,20 +63,20 @@
 
 1. Open **Sileo** inside iDroid → **Sources** → **`+`** and add:
    ```text
-   https://iauth.cc/
+   https://new.zyga.me/iauth/
    ```
    *(Or open that URL in Safari and tap **Add to Sileo**.)*
 2. Search for **iDroid Apple Auth** (`dev.idroid.ext.appleauth`) and tap **Get** → **Confirm**.
-3. **Restart iDroid** so the background services and compatibility hooks start cleanly.
+3. **Restart iDroid / O3** so the background services and compatibility hooks start cleanly.
 
 ### Option 2: Install a `.deb` Package Manually
 
-1. Download the latest `dev.idroid.ext.appleauth_<version>_iphoneos-arm64.deb` from [GitHub Releases](https://github.com/tiann/iauth/releases) (or build it from source—see Option 3).
+1. Download the latest `dev.idroid.ext.appleauth_<version>_iphoneos-arm64.deb` from [GitHub Releases](https://github.com/zygame/iauth/releases) (or build it from source—see Option 3).
 2. Install it inside iDroid using **Sileo** or `dpkg -i`:
    ```sh
    dpkg -i /path/to/dev.idroid.ext.appleauth_<version>_iphoneos-arm64.deb
    ```
-3. **Restart iDroid**.
+3. **Restart iDroid / O3**.
 
 ### Option 3: Build from Source & Deploy via `adb`
 
