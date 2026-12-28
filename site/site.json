@@ -6,8 +6,8 @@
       "name": "English",
       "hreflang": "en",
       "og_locale": "en_US",
-      "og_image_alt": "iAuth: Apple Account, iCloud and App Store for iDroid. Sileo source https://new.zyga.me/iauth/",
-      "software_description": "iDroid Apple Auth (iAuth) is a free, open-source rootless package for iDroid, the app that runs iOS on Android phones. It adds Apple Account sign-in with two-factor authentication, iCloud sign-in and App Store downloads, all on the phone itself, without a Mac.",
+      "og_image_alt": "iAuth: Apple Account, iCloud and App Store for iDroid. Irisin source https://new.zyga.me/iauth/",
+      "software_description": "iDroid Apple Auth (iAuth) is a free, open-source package for iDroid, the app that runs iOS on Android phones. It adds Apple Account sign-in with two-factor authentication, iCloud sign-in and App Store downloads, all on the phone itself, without a Mac.",
       "strings": {
         "skip": "Skip to content",
         "guides": "Guides",
@@ -35,8 +35,8 @@
       "name": "中文",
       "hreflang": "zh-Hans",
       "og_locale": "zh_CN",
-      "og_image_alt": "iAuth：让 iDroid 用上 Apple 账户、iCloud 和 App Store。Sileo 软件源 https://new.zyga.me/iauth/",
-      "software_description": "iDroid Apple Auth（简称 iAuth）是 iDroid 的免费开源 rootless 插件包。iDroid 是在安卓手机上运行 iOS 的应用；装上 iAuth 后，可以在其中登录 Apple 账户（支持双重认证）和 iCloud，并从 App Store 下载 App。全部在手机上完成，不需要 Mac。",
+      "og_image_alt": "iAuth：让 iDroid 用上 Apple 账户、iCloud 和 App Store。Irisin 软件源 https://new.zyga.me/iauth/",
+      "software_description": "iDroid Apple Auth（简称 iAuth）是 iDroid 的免费开源插件包。iDroid 是在安卓手机上运行 iOS 的应用；装上 iAuth 后，可以在其中登录 Apple 账户（支持双重认证）和 iCloud，并从 App Store 下载 App。全部在手机上完成，不需要 Mac。",
       "strings": {
         "skip": "跳到正文",
         "guides": "教程",

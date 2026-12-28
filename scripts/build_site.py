@@ -145,12 +145,13 @@ def render_site(
     site_dir: Path,
     out_dir: Path,
     base_url: str,
-    package: Optional[Dict[str, str]] = None,
+    package: Optional[dict] = None,
 ) -> List[str]:
     """Write every page, sitemap.xml, robots.txt, llms.txt and 404.html.
 
-    package has version, filename, size and sha256 of the newest .deb, or is None
-    when the repository is empty. Returns the site-relative URLs written.
+    package is None when the repository is empty. Otherwise it has the newest version
+    and debs: filename, size and sha256 of that version's .deb by architecture.
+    Returns the site-relative URLs written.
     """
     config = json.loads((site_dir / "site.json").read_text(encoding="utf-8"))
     layout = (site_dir / "layout.html").read_text(encoding="utf-8")
@@ -162,17 +163,22 @@ def render_site(
     root = urlparse(base).path.rstrip("/")
 
     pkg = package or {}
-    has_deb = bool(pkg.get("filename"))
     common = {
         "base_url": base,
         "repo_url": f"{base}/",
         "github": GITHUB,
         "version": pkg.get("version", ""),
-        "deb_name": Path(pkg["filename"]).name if has_deb else "",
-        "deb_url": f"{base}/{pkg['filename']}" if has_deb else f"{GITHUB}/releases/latest",
-        "deb_size": human_size(int(pkg["size"])) if has_deb else "",
-        "deb_sha256": pkg.get("sha256", ""),
     }
+    for root_kind, arch in (("roothide", "iphoneos-arm64e"), ("rootless", "iphoneos-arm64")):
+        deb = pkg.get("debs", {}).get(arch)
+        if deb:
+            filename = deb["filename"]
+            url = filename if filename.startswith(("http://", "https://")) else f"{base}/{filename}"
+        else:
+            url = f"{GITHUB}/releases/latest"
+        common[f"{root_kind}_url"] = url
+        common[f"{root_kind}_size"] = human_size(deb["size"]) if deb else ""
+        common[f"{root_kind}_sha256"] = deb["sha256"] if deb else ""
 
     def asset(name: str) -> str:
         digest = hashlib.sha256((out_dir / "assets" / name).read_bytes()).hexdigest()[:10]
@@ -290,8 +296,8 @@ def render_site(
             "url": home_url,
             "description": langs[lang]["software_description"],
             "applicationCategory": "UtilitiesApplication",
-            "operatingSystem": "iOS 27.2.1 on iDroid (rootless)",
-            "downloadUrl": common["deb_url"],
+            "operatingSystem": "iOS 27.2.1 on iDroid",
+            "downloadUrl": common["roothide_url"],
             "releaseNotes": f"{GITHUB}/releases",
             "license": "https://www.gnu.org/licenses/gpl-3.0.html",
             "isAccessibleForFree": True,

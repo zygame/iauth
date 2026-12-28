@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
 #include <stdio.h>
+#include "jbroot.h"
 
 @interface AKAnisetteProvisioningController : NSObject
 - (id)anisetteDataWithError:(NSError **)error;
@@ -42,7 +43,7 @@ static void sync_post_sap(FILE *fp) {
 
 int main(void) {
   @autoreleasepool {
-    FILE *fp = fopen("/var/jb/tmp/auth-selftest.log", "a");
+    FILE *fp = fopen(idroid_jbpath("/tmp/auth-selftest.log"), "a");
     if (!fp) fp = stderr;
     fprintf(fp, "[selftest] start pid=%d\n", getpid());
     fflush(fp);

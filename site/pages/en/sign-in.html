@@ -3,7 +3,7 @@ description: Sign in to an Apple Account with two-factor authentication on iDroi
 heading: Sign in to your Apple Account and iCloud
 nav: Sign in
 lede: With iAuth installed, you sign in through iOS Settings as on an iPhone, including the two-factor code. No Mac is involved.
-updated: 2026-12-26
+updated: 2026-12-28
 ---
 <h2 id="before">Before you start</h2>
 <ul>
@@ -15,7 +15,7 @@ updated: 2026-12-26
 <h2 id="steps">Sign in</h2>
 <ol class="steps">
 <li>In iOS, open <b>Settings</b> and tap the sign-in entry at the top.</li>
-<li>Enter your Apple Account email or phone number, then your password.</li>
+<li>Enter your Apple Account <b>email address</b>, then your password. Avoid signing in with a phone number, which can fail with “Verification Failed”.</li>
 <li>Enter the six-digit code from your trusted device or text message.</li>
 <li>Keep the screen open until the sign-in finishes. The first time takes longer, as explained below.</li>
 </ol>
@@ -42,7 +42,9 @@ updated: 2026-12-26
 <div class="note warn"><p>The next iCloud sign-in downloads the 55 MB from Apple again. An authorization you imported for encrypted apps is kept.</p></div>
 <ol class="steps">
 <li>If you are signed in, sign out first.</li>
-<li>Install a terminal from Sileo, such as NewTerm, and run:
+<li>Install a terminal from Irisin, such as NewTerm, and run this on RootHide:
+<pre><code>rm -f /var/db/idroid-auth/*</code></pre>
+<p>Or this on Rootless:</p>
 <pre><code>rm -f /var/jb/var/db/idroid-auth/*</code></pre>
 <p>A message that <code>fairplay</code> is a directory is expected.</p></li>
 <li>In iDroid's settings, tap <b>Shut down all instances</b>, open iDroid again and sign in.</li>

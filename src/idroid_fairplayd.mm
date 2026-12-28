@@ -17,6 +17,8 @@
 // The daemon also has command-line verbs for the same operations so a user can import
 // a key without a UI: import, status, erase, decrypt.
 
+#include "daemon_setup.h"
+
 #import <Foundation/Foundation.h>
 
 #include <arpa/inet.h>
@@ -70,9 +72,6 @@
 namespace {
 
 constexpr uint16_t kDefaultPort = 6968;
-constexpr const char* kDefaultStateDir = "/var/jb/var/db/idroid-auth";
-constexpr const char* kLogPath = "/var/jb/tmp/fairplayd.log";
-constexpr const char* kLogBackupPath = "/var/jb/tmp/fairplayd.log.1";
 constexpr off_t kLogMaxBytes = 512 * 1024;
 constexpr size_t kMaxImportBytes = 16u << 20;
 constexpr size_t kMaxHttpBodyBytes = 16u << 20;
@@ -83,7 +82,22 @@ constexpr size_t kMaxRunningJobs = 4;
 constexpr int kJobTtlSeconds = 30 * 60;
 constexpr int kVerifiedTtlSeconds = 15 * 60;
 
-std::string g_state_dir = kDefaultStateDir;
+const char* default_state_dir() {
+  static const char* const path = idroid_jbpath("/var/db/idroid-auth");
+  return path;
+}
+
+const char* log_path() {
+  static const char* const path = idroid_jbpath("/tmp/fairplayd.log");
+  return path;
+}
+
+const char* log_backup_path() {
+  static const char* const path = idroid_jbpath("/tmp/fairplayd.log.1");
+  return path;
+}
+
+std::string g_state_dir = default_state_dir();
 uint16_t g_port = kDefaultPort;
 bool g_allow_insecure_url = false;
 std::atomic<bool> g_stop{false};
@@ -122,11 +136,11 @@ void logf(const char* fmt, ...) {
 void log_open() {
   std::lock_guard<std::mutex> lk(g_log_mu);
   struct stat st{};
-  if (stat(kLogPath, &st) == 0 && st.st_size >= kLogMaxBytes) {
-    rename(kLogPath, kLogBackupPath);
+  if (stat(log_path(), &st) == 0 && st.st_size >= kLogMaxBytes) {
+    rename(log_path(), log_backup_path());
   }
-  g_log_fp = fopen(kLogPath, "a");
-  if (g_log_fp) chmod(kLogPath, 0644);
+  g_log_fp = fopen(log_path(), "a");
+  if (g_log_fp) chmod(log_path(), 0644);
 }
 
 void log_close() {
@@ -1667,6 +1681,7 @@ int main(int argc, char** argv) {
     }
 
     g_log_stderr = g_log_stderr || !pos.empty();
+    idroid_daemon_setup("fairplayd");
     log_open();
 
     if (pos.empty()) {

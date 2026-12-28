@@ -4,10 +4,10 @@ This document explains the technical mechanisms `dev.idroid.ext.appleauth` uses 
 
 ## 1. Apple Account (GSA / AuthKit / AppleAccount / Keychain / CDP)
 
-- **Software Anisette & Identity Alignment**: `idroid-anisetted` persists a schema-v2 identity (`device_id`, 20-byte `hw`, `local_user_hash`, 12-hex `store_guid`) under `/var/jb/var/db/idroid-auth/identity.json`. `AuthCompat.dylib` serves GSA Anisette across `AKNativeAnisetteService`, `AKAnisetteProvisioningService`, `AKAnisetteProvisioningController`, and `AIASSession`, aligning `X-MMe-Client-Info` and `X-Mme-Device-Id` on GSA/iCloud requests while leaving native iOS headers untouched on unrelated requests.
+- **Software Anisette & Identity Alignment**: `idroid-anisetted` persists a schema-v2 identity (`device_id`, 20-byte `hw`, `local_user_hash`, 12-hex `store_guid`) under `<jbroot>/var/db/idroid-auth/identity.json`. `AuthCompat.dylib` serves GSA Anisette across `AKNativeAnisetteService`, `AKAnisetteProvisioningService`, `AKAnisetteProvisioningController`, and `AIASSession`, aligning `X-MMe-Client-Info` and `X-Mme-Device-Id` on GSA/iCloud requests while leaving native iOS headers untouched on unrelated requests.
 - **No-SEP BAA, Keychain, Reachability & Sign-In/Sign-Out Compatibility**:
   - **BAA exemption**: Exempts processes from hardware BAA attestation (`AKDevice`, `AKStrongDeviceIdentitySigner`, `AKBAAAttestationData`).
-  - **Keychain remap**: Remaps passcode/SEP-gated Keychain attributes (`kSecAttrAccessControl` and `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` / `akpu`) to `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (`cku`) via both C-level `DYLD_INTERPOSE` (`SecItemAdd`/`SecItemUpdate` in `TweakInject.dylib`) and ObjC `ACDKeychain` / `ACDKeychainManager` hooks in `AuthCompat.dylib`.
+  - **Keychain remap**: Remaps passcode/SEP-gated Keychain attributes (`kSecAttrAccessControl` and `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` / `akpu`) to `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (`cku`) via both C function hooks (`SecItemAdd`/`SecItemUpdate` in `src/function_hooks.mm`, through ElleKit's `MSHookFunction`) and ObjC `ACDKeychain` / `ACDKeychainManager` hooks in `AuthCompat.dylib`.
   - **CDP loop prevention**: Prevents non-SEP `cdpd` repair loops (`CDPDClientHandler`, `CDPDStateMachine`).
   - **Network reachability**: `AKNetworkObserver.isNetworkReachable` and `CPNetworkObserver.isNetworkReachable` are handled natively by iDroid's NECP `SystemConfig`/`DNSAgent` netagent (iDroid PR #4766) with no reachability hooks needed.
   - **Clean Sign-Out**: Unblocks Settings → Apple Account → Sign Out cleanly without `backupd`, SEP Find My Activation Lock, or FPFS ACL support in `bird`:
@@ -25,12 +25,12 @@ This document explains the technical mechanisms `dev.idroid.ext.appleauth` uses 
 `setup.icloud.com/setup/signin/v2/login` requires an Absinthe/NAC `X-MMe-Nas-Qualify` header (without it, Apple returns `HTTP 400` with `x-apple-reason-code: 3005`). Because open-source `apple-auth` does not implement Absinthe/NAC, `idroid-nacd` provides standalone on-device signing on `127.0.0.1:19836`:
 
 - Compiled as **pure `arm64` (non-PAC)** with strict W^X `mprotect(RW <-> RX)` patches in Unicorn `2.1.1` (no `MAP_JIT` / SPRR on iDroid).
-- Extracts macOS 27.0.1 (`26A434`) `AppleAccount` on demand from Apple's official `UniversalMac_27.0.1_26A434_Restore.ipsw` via `WindySha/iOSStore`'s AEA/APFS/dyld-cache HTTP Range client backed by `NSURLSession`, verifies its pinned SHA-256 (`3ce4f8abcfadbd1728983b7f55b23098ef2ac14a3ea6f821d43e47dd79bbd145`, `4,771,992 B`), and caches it at `/var/jb/var/db/idroid-auth/AppleAccount_26A434`.
+- Extracts macOS 27.0.1 (`26A434`) `AppleAccount` on demand from Apple's official `UniversalMac_27.0.1_26A434_Restore.ipsw` via `WindySha/iOSStore`'s AEA/APFS/dyld-cache HTTP Range client backed by `NSURLSession`, verifies its pinned SHA-256 (`3ce4f8abcfadbd1728983b7f55b23098ef2ac14a3ea6f821d43e47dd79bbd145`, `4,771,992 B`), and caches it at `<jbroot>/var/db/idroid-auth/AppleAccount_26A434`.
 - Runs `setup.icloud.com/setup/qualify/{cert,session}` inside Unicorn ARM64 with a deterministic 100% synthetic Mac identity (`IOPower:/` omitted -> bitmask `0x03`) and serves signed `X-MMe-Nas-Qualify` bytes to `AuthCompat.dylib`.
 
 ## 3. FairPlay Short-Circuit & App Store Browsing
 
-- **FairPlay Guard**: Because `fairplayd.H2` is disabled on iDroid, `TweakInject.dylib` short-circuits `bootstrap_look_up*` and `xpc_connection_create_mach_service` for `com.apple.fairplayd*` / `com.apple.fpsd*`, and `AuthCompat.dylib` guards `AMSFairPlayContext`, `AMSKeybag` context queries, and `SSVFairPlay*` so store processes never block on missing FairPlay daemons.
+- **FairPlay Guard**: Because `fairplayd.H2` is disabled on iDroid, `src/function_hooks.mm` short-circuits `bootstrap_look_up*` and `xpc_connection_create_mach_service` for `com.apple.fairplayd*` / `com.apple.fpsd*`, and `AuthCompat.dylib` guards `AMSFairPlayContext`, `AMSKeybag` context queries, and `SSVFairPlay*` so store processes never block on missing FairPlay daemons.
 - **Storefront & Media Token**:
   - Disables AppSSO and HTTP/3 on `amp-api` / `mzstatic.com`. (`NSPPrivateAccessTokenFetcher` fails fast natively once `com.apple.networkserviceproxy` is disabled upstream.)
   - Captures storefront `apiToken` responses as a fallback for `AMSMediaTokenService.fetchMediaToken`.
@@ -79,9 +79,9 @@ This document explains the technical mechanisms `dev.idroid.ext.appleauth` uses 
 - The decrypted IPA is private (`0600` in a `0700` work directory), removed after 30 minutes idle, and cleared
   by `POST /v1/fairplay/erase` (or the CLI `erase`). Keys are never written to logs. `idroid-fairplayd` only
   handles the user's own licensed apps; it performs no payment/entitlement bypass.
-- The home-screen **iAuth** app (`/var/jb/Applications/AppleAuthImporter.app`) is the normal way to
+- The home-screen **iAuth** app (`<jbroot>/Applications/AppleAuthImporter.app`) is the normal way to
   import: it uses an in-process local file browser (scanning and browsing **On My iPhone**, `iAuth`
-  `Documents`, `iDroidShare`, Downloads, and `/var/jb/tmp`, plus manual path entry and "Open in iAuth" from
+  `Documents`, `iDroidShare`, Downloads, and `<jbroot>/tmp`, plus manual path entry and "Open in iAuth" from
   Files) rather than `UIDocumentPickerViewController` (whose remote `DocumentManager.Service` stalls on a
   blank full-screen canvas while `fileproviderd`/`bird` retries unsupported FPFS ACLs after iCloud sign-in),
   POSTs the bytes to `idroid-fairplayd`, shows the current state, and erases it. It runs as a regular UIKit

@@ -2,6 +2,8 @@
 
 `AuthCompat.dylib` talks to the local daemons (`idroid-anisetted`, `idroid-nacd`, `idroid-fairplayd`) over plain POSIX sockets so `NSURLSession` hooks never re-enter.
 
+`<jbroot>` is the root of the bootstrap: `/var/jb` on rootless, a `.jbroot-*` directory on RootHide, where a terminal shows it as `/`. See [Bootstraps](architecture.md#bootstraps).
+
 ## `idroid-anisetted` HTTP API (`127.0.0.1:6969`)
 
 | Method & Path | Purpose |
@@ -28,7 +30,7 @@
 
 CLI flags supported by `idroid-nacd`:
 - `--port <port>` (default `19836`)
-- `--state-dir <dir>` (default `/var/jb/var/db/idroid-auth`)
+- `--state-dir <dir>` (default `<jbroot>/var/db/idroid-auth`)
 - `--fetch-only`: Pre-fetch and verify `AppleAccount_26A434` without starting the HTTP server (logs to stderr).
 - `--test-once`: Run a one-shot NAC session/sign self-test and exit (logs to stderr).
 
@@ -50,10 +52,10 @@ the package's own `AuthCompat` hook; do not expose it beyond loopback.
 | `GET /v1/fairplay/verified?sha256=<hex>` | Returns `{ok, verified}` indicating whether a Mach-O executable's SHA-256 was just produced by an offline FairPlay decryption job (15-minute TTL, cleared by `erase`). Used by `AuthCompat.dylib` in `installd` so `MICodeSigningVerifier` accepts freshly decrypted binaries without weakening checks for other apps. |
 | `POST /v1/fairplay/asset/remove` | JSON `{id}`; drops that job and its file. Ready/failed jobs are also kept for up to 30 minutes of inactivity. |
 
-The home-screen **iAuth** app (`/var/jb/Applications/AppleAuthImporter.app`,
+The home-screen **iAuth** app (`<jbroot>/Applications/AppleAuthImporter.app`,
 source `src/idroid_importer.m`) uses these same endpoints: it picks a `.fpauth` or 16-byte credential via an
 in-process local file browser (auto-detecting `.fpauth`/`IPATFPA1`/16-byte files under **On My iPhone**,
-`iAuth` `Documents`, `iDroidShare`, Downloads, and `/var/jb/tmp`, with folder navigation, manual path input,
+`iAuth` `Documents`, `iDroidShare`, Downloads, and `<jbroot>/tmp`, with folder navigation, manual path input,
 and "Open in iAuth" support via `scene:openURLContexts:`) and POSTs its bytes, shows the status, and erases
 with the same API. Using an in-process browser avoids `UIDocumentPickerViewController`'s out-of-process
 `DocumentManager.Service` stalling on a full-screen blank view while `fileproviderd`/`bird` retries
@@ -76,22 +78,22 @@ How the App Store path uses it: `AuthCompat.dylib`'s `AppInstallDownloadTask` ho
 
 | Path (inside iOS guest) | Purpose |
 | --- | --- |
-| `/var/jb/var/db/idroid-auth/identity.json` | Persistent device identity (`device_id`, `hardware_hex`, `local_user_hash`, `store_guid`, `routing_info`). |
-| `/var/jb/var/db/idroid-auth/gsa_profile.bin` | Provisioned GSA ADI profile. |
-| `/var/jb/var/db/idroid-auth/store_profile.bin` | Provisioned Store AMD profile. |
-| `/var/jb/var/db/idroid-auth/md_<dsid>.bin` | Provisioned per-DSID Store V1 MD profile(s). |
-| `/var/jb/var/db/idroid-auth/configurator_session.json` | Persisted Apple Configurator session (`0600`, stores `dsid`, `password_token`, `pod`, `storefront`, `cookies`, bound to `store_guid`; never stores password). |
-| `/var/jb/var/db/idroid-auth/storefront.txt` | Optional storefront override when signed out (default: `143465-19,29`). |
-| `/var/jb/var/db/idroid-auth/auth_native_mode.txt` | Optional `/auth/v1/native` rewrite mode override: `mac-fast` (default), `fast`, `itunes-ua`, or `off`. |
-| `/var/jb/var/db/idroid-auth/AppleAccount_26A434` | On-demand extracted & SHA-256-verified macOS 27.0.1 (`26A434`) `AppleAccount` Mach-O (`4,771,992 B`, never bundled in `.deb`). |
-| `/var/jb/var/db/idroid-auth/fairplay/authorization.fpauth` | User-imported portable FairPlay authorization (`0600`, directory `0700`). Account-level secret, never bundled or logged. |
-| `/var/jb/var/db/idroid-auth/fairplay/credentials/*.bin` | User-imported 16-byte iPhone credentials (`0600`, named by SHA-256 prefix, never by the key). |
-| `/var/jb/var/db/idroid-auth/fairplay/work/` | Temporary source/decrypted IPAs for pending App Store installs (private directory, 30 minute idle cleanup, cleared by erase/restart). |
-| `/var/jb/tmp/anisetted.log` (rotates to `.log.1` at 512 KB) | `idroid-anisetted` operational log (zero PII). |
-| `/var/jb/tmp/nacd.log` (rotates to `.log.1` at 512 KB) | `idroid-nacd` operational log (zero PII). |
-| `/var/jb/tmp/fairplayd.log` (rotates to `.log.1` at 512 KB) | `idroid-fairplayd` operational log; never logs keys, SINFs or source URLs. |
-| `/var/jb/tmp/auth-compat.log` (rotates to `.log.1` at 512 KB) | `AuthCompat.dylib` trace log across hooked processes (zero PII: never logs emails, passwords, raw cookies, or tokens). |
-| `/var/jb/tmp/.run-auth-selftest` | Touching this file before boot triggers `idroid-auth-selftest` 12s after `idroid-anisetted` starts (writes `/var/jb/tmp/auth-selftest.log`). |
+| `<jbroot>/var/db/idroid-auth/identity.json` | Persistent device identity (`device_id`, `hardware_hex`, `local_user_hash`, `store_guid`, `routing_info`). |
+| `<jbroot>/var/db/idroid-auth/gsa_profile.bin` | Provisioned GSA ADI profile. |
+| `<jbroot>/var/db/idroid-auth/store_profile.bin` | Provisioned Store AMD profile. |
+| `<jbroot>/var/db/idroid-auth/md_<dsid>.bin` | Provisioned per-DSID Store V1 MD profile(s). |
+| `<jbroot>/var/db/idroid-auth/configurator_session.json` | Persisted Apple Configurator session (`0600`, stores `dsid`, `password_token`, `pod`, `storefront`, `cookies`, bound to `store_guid`; never stores password). |
+| `<jbroot>/var/db/idroid-auth/storefront.txt` | Optional storefront override when signed out (default: `143465-19,29`). |
+| `<jbroot>/var/db/idroid-auth/auth_native_mode.txt` | Optional `/auth/v1/native` rewrite mode override: `mac-fast` (default), `fast`, `itunes-ua`, or `off`. |
+| `<jbroot>/var/db/idroid-auth/AppleAccount_26A434` | On-demand extracted & SHA-256-verified macOS 27.0.1 (`26A434`) `AppleAccount` Mach-O (`4,771,992 B`, never bundled in `.deb`). |
+| `<jbroot>/var/db/idroid-auth/fairplay/authorization.fpauth` | User-imported portable FairPlay authorization (`0600`, directory `0700`). Account-level secret, never bundled or logged. |
+| `<jbroot>/var/db/idroid-auth/fairplay/credentials/*.bin` | User-imported 16-byte iPhone credentials (`0600`, named by SHA-256 prefix, never by the key). |
+| `<jbroot>/var/db/idroid-auth/fairplay/work/` | Temporary source/decrypted IPAs for pending App Store installs (private directory, 30 minute idle cleanup, cleared by erase/restart). |
+| `<jbroot>/tmp/anisetted.log` (rotates to `.log.1` at 512 KB) | `idroid-anisetted` operational log (zero PII). |
+| `<jbroot>/tmp/nacd.log` (rotates to `.log.1` at 512 KB) | `idroid-nacd` operational log (zero PII). |
+| `<jbroot>/tmp/fairplayd.log` (rotates to `.log.1` at 512 KB) | `idroid-fairplayd` operational log; never logs keys, SINFs or source URLs. |
+| `<jbroot>/tmp/auth-compat.log` (rotates to `.log.1` at 512 KB) | `AuthCompat.dylib` trace log across hooked processes (zero PII: never logs emails, passwords, raw cookies, or tokens). |
+| `<jbroot>/tmp/.run-auth-selftest` | Touching this file before boot triggers `idroid-auth-selftest` 12s after `idroid-anisetted` starts (writes `<jbroot>/tmp/auth-selftest.log`). |
 
 ## Optional Fallback: macOS Loopback NAC Relay
 

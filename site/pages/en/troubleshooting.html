@@ -1,18 +1,33 @@
 title: iAuth troubleshooting: ICLOUD_UNSUPPORTED_DEVICE and more
-description: Fixes for iAuth on iDroid: no effect after installing, ICLOUD_UNSUPPORTED_DEVICE, endless sign-in, gray Sign Out, App Not Compatible, ElleKit conflict, Sileo errors.
+description: Fixes for iAuth on iDroid: no effect after installing, ICLOUD_UNSUPPORTED_DEVICE, endless sign-in, gray Sign Out, App Not Compatible, iDroid updates, ElleKit, Irisin.
 heading: Fix problems with iAuth
 nav: Help
 lede: Find the message or symptom you see. If you haven't yet, first <a href="/install/#update">update iAuth</a>, check that tweak injection is on, and restart iDroid completely. That solves most cases.
-updated: 2026-12-26
+updated: 2026-12-28
 ---
 <section data-faq>
 <h2 id="no-effect">iAuth is installed but nothing changed</h2>
-<p>iOS is not loading it. In iDroid's settings on the Android side, open <b>Device</b> and check that both <b>Sileo and rootless bootstrap</b> and <b>Enable tweak injection</b> are on. Then tap <b>Shut down all instances</b> and open iDroid again. If iDroid recently reported safe mode, tweaks were turned off for that start; restart it once more.</p>
+<p>iOS is not loading it. In iDroid's settings on the Android side, open <b>Device</b> and check under <b>Package environment</b> that a <b>Bootstrap</b> is installed and <b>Enable tweak injection</b> is on. In Irisin, check that <b>ElleKit</b> is installed. Then tap <b>Shut down all instances</b> and open iDroid again. If iDroid recently reported safe mode, tweaks were turned off for that start; restart it once more.</p>
+</section>
+
+<section data-faq>
+<h2 id="after-update">iAuth stopped working after an iDroid update</h2>
+<p>iDroid 0.13.0 (and beta 0.12.0-408+) replaced Sileo with Irisin and a new package environment. It does not start anything from the environment an earlier version made, so an iAuth installed there has no effect any more. Set it up again:</p>
+<ol class="steps">
+<li>In iDroid's settings, open <b>Device</b> and tap <b>Remove legacy /var/jb environment</b>. This deletes all packages in it, iAuth's device identity and an imported authorization, so have your <code>.fpauth</code> or credential file ready to import again.</li>
+<li><a href="/install/#switches">Install the new bootstrap, then iAuth.</a></li>
+<li>If iOS still shows you as signed in but iCloud or the App Store fails, sign out and sign in again: iAuth now has a new device identity.</li>
+</ol>
 </section>
 
 <section data-faq>
 <h2 id="unsupported-device">ICLOUD_UNSUPPORTED_DEVICE</h2>
 <p>iCloud refused this virtual device after your password and code were accepted. The cause is not fully known yet. First update iAuth and restart iDroid. Then <a href="/sign-in/#reset">start over with a new device identity</a>; one user reported that this fixed it, another that it did not. An Apple Account that is already in use on a real iPhone may work better than a new one, also according to a user. If it stays, add your logs to <a href="{{github}}/issues/1">issue #1</a>.</p>
+</section>
+
+<section data-faq>
+<h2 id="verification-failed">“Verification Failed: An unknown error occurred.”</h2>
+<p>Sign in with your Apple Account <b>email address</b> rather than a phone number: phone-number sign-in can trigger Apple error 433 / -29004 even when iAuth is working normally. If you have a VPN or proxy active, turn it off and retry. If every account fails on the same iDroid instance, Apple may have flagged the virtual serial number: choose a new random serial number in iDroid's settings, then <a href="/sign-in/#reset">start over with a new device identity</a>.</p>
 </section>
 
 <section data-faq>
@@ -51,30 +66,30 @@ updated: 2026-12-26
 </section>
 
 <section data-faq>
-<h2 id="ellekit">iAuth won't install together with ElleKit</h2>
-<p>Both packages contain the file <code>/var/jb/usr/lib/TweakInject.dylib</code>, so the package manager refuses to install the second one. For now you have to choose: remove ElleKit, and the tweaks that need it, to use iAuth. Progress is in <a href="{{github}}/issues/11">issue #11</a>.</p>
+<h2 id="ellekit">ElleKit won't install: “trying to overwrite TweakInject.dylib”</h2>
+<p>iAuth 0.6.0 and earlier contain a file that is also in ElleKit. Remove that iAuth, then install the current version. It needs ElleKit and installs it too, and works next to other tweaks. Your sign-in and imported authorization are kept.</p>
 </section>
 
 <section data-faq>
-<h2 id="sileo-source">Sileo does not load the source or cannot find the package</h2>
-<p>Check that the address is <code>{{repo_url}}</code>, starting with https, then pull down on the Sources page to refresh. If the package is still missing, restart iDroid and try again, or <a href="/install/#manual">install the .deb file by hand</a>. Some users had to do this; see <a href="{{github}}/issues/7">issue #7</a>.</p>
+<h2 id="source">Irisin fails to download, cannot find ElleKit, or shows no package</h2>
+<p>Check that the address is <code>{{repo_url}}</code>, starting with https, then refresh the repositories. Irisin shows only packages made for your environment, so iAuth 0.6.0 and earlier do not appear on RootHide. If Irisin shows <b>cannot decode raw data</b> from an older cached download, refresh <code>{{repo_url}}</code>, clear the download cache in Irisin's Settings, and retry. If ElleKit is reported missing when installing a <code>.deb</code> by hand, add <code>https://apt.owngoal.dev</code> (RootHide) or <code>https://ellekit.space</code> (Rootless) in Irisin. If the package is still missing, restart iDroid and try again, or <a href="/install/#manual">install the .deb file by hand</a>. See <a href="{{github}}/issues/7">issue #7</a>.</p>
 </section>
 
 <section data-faq>
 <h2 id="superuser">dpkg: “requested operation requires superuser privilege”</h2>
-<p><code>dpkg</code> was started without root. Open the <code>.deb</code> file in Sileo instead, which has the permission to install packages.</p>
+<p><code>dpkg</code> was started without root. Open the <code>.deb</code> file in Irisin instead, which has the permission to install packages.</p>
 </section>
 
 <h2 id="logs">Collect logs and report a problem</h2>
 <p>Do this right after the problem, before you open iDroid again: each start overwrites most of the log.</p>
 <ol class="steps">
 <li>In iDroid's settings, open <b>Feedback and diagnostics</b> and tap <b>Share logs</b>. <a href="https://idroid.run/docs/logs/">What the file contains</a></li>
-<li>If you can, add iAuth's own logs from iOS. They contain no email address, password or token:
+<li>If you can, add iAuth's own logs from iOS. In a terminal they are in <code>/tmp</code> on RootHide and in <code>/var/jb/tmp</code> on Rootless. They contain no email address, password or token:
 <ul>
-<li><code>/var/jb/tmp/anisetted.log</code>: Apple Account and App Store sign-in</li>
-<li><code>/var/jb/tmp/nacd.log</code>: iCloud sign-in</li>
-<li><code>/var/jb/tmp/fairplayd.log</code>: encrypted apps</li>
-<li><code>/var/jb/tmp/auth-compat.log</code>: what iAuth changes inside iOS</li>
+<li><code>anisetted.log</code>: Apple Account and App Store sign-in</li>
+<li><code>nacd.log</code>: iCloud sign-in</li>
+<li><code>fairplayd.log</code>: encrypted apps</li>
+<li><code>auth-compat.log</code>: what iAuth changes inside iOS</li>
 </ul></li>
-<li><a href="{{github}}/issues">Search the existing reports</a>, then add to one or open a new one. Give your phone model, the iDroid version, the iAuth version and what you did. Reports are public, so check screenshots for personal details.</li>
+<li><a href="{{github}}/issues">Search the existing reports</a>, then add to one or open a new one. Give your phone model, the iDroid version, the iAuth version, whether the bootstrap is RootHide or Rootless, and what you did. Reports are public, so check screenshots for personal details.</li>
 </ol>

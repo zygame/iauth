@@ -1,8 +1,8 @@
 # Apple Account, iCloud & App Store Compatibility for iDroid
 
-`dev.idroid.ext.appleauth` is an add-on rootless `.deb` package for **iDroid** (`iOS 27.2.1` on arm64 Android) that enables standalone Apple Account, iCloud, and App Store support directly on device—with no tethered Mac required.
+`dev.idroid.ext.appleauth` is an add-on `.deb` package for **iDroid** (`iOS 27.2.1` on arm64 Android) that enables standalone Apple Account, iCloud, and App Store support directly on device—with no tethered Mac required.
 
-**Step-by-step guides and troubleshooting:** [new.zyga.me/iauth](https://new.zyga.me/iauth/) · [中文教程](https://new.zyga.me/iauth/zh/)
+**Step-by-step guides and troubleshooting:** [iauth.cc](https://iauth.cc/) · [中文教程](https://iauth.cc/zh/)
 
 ---
 
@@ -13,7 +13,7 @@
 - **App Store Browsing & Search**: Browse the App Store, search apps, view app icons, ratings, and account entitlements.
 - **App Purchase, Download & Installation**: Acquire and install free or purchased universal `.ipa` apps directly from the App Store, including an automatic Apple Configurator fallback for iOS-only apps opted out of Apple Silicon Mac.
 - **Encrypted App Store Apps (opt-in)**: After importing your own FairPlay authorization (`.fpauth` from an Apple Silicon Mac, or a 16-byte iPhone credential), `idroid-fairplayd` decrypts App Store IPAs offline and hands the decrypted IPA to the normal install path. Without an authorization, encrypted apps still install but cannot launch.
-- **iAuth app**: A home-screen app with a built-in local file browser (auto-detects `.fpauth` and 16-byte credentials under **On My iPhone**, **iAuth Documents**, **iDroidShare**, **Downloads**, and `/var/jb/tmp`, plus manual path input and "Open in iAuth" from Files), status view, and erase button. No command line or root needed.
+- **iAuth app**: A home-screen app with a built-in local file browser (auto-detects `.fpauth` and 16-byte credentials under **On My iPhone**, **iAuth Documents**, **iDroidShare**, **Downloads**, and the bootstrap's `/tmp`, plus manual path input and "Open in iAuth" from Files), status view, and erase button. No command line or root needed.
 - **Standalone & Privacy-Minded**:
   - Works completely on device after initial setup—no Mac relay needed.
   - Bundles **zero** Apple binaries (required macOS `AppleAccount` components are fetched on demand directly from Apple's official CDN and SHA-256 verified on device).
@@ -28,59 +28,50 @@
 
 ## Requirements
 
-- **iDroid** running `iOS 27.2.1` (`24B156`, `iPhone14,7`) or **O3 1513 / iPhone Duo** (`24B91034`, `iPhone19,4`) on an arm64 Android device with rootless `/var/jb` support (Sileo / `dpkg`).
-- In iDroid's settings on the Android side (long-press the iDroid icon → **Settings** → **Device**), both **Sileo and rootless bootstrap** and **Enable tweak injection** turned on. Both are off by default; without tweak injection the package installs but iOS never loads its hooks.
-- An iDroid build newer than `0.12.0` is recommended: signing out depends on [tiann/iDroid#4766](https://github.com/tiann/iDroid/pull/4766), which is not in `0.12.0`.
+- **iDroid** running `iOS 27.2.1` (`24B156`, `iPhone14,7`) or **O3 1513 / iPhone Duo** (`24B91034`, `iPhone19,4`) on an arm64 Android device, version `0.13.0` or later (or beta `0.12.0-408`+; older rootless Sileo environments are also supported with `--guest` / `iphoneos-arm64`). Earlier versions used Sileo and an environment that current iDroid no longer starts; see [After an iDroid update](https://iauth.cc/troubleshooting/#after-update).
+- In iDroid's settings on the Android side (long-press the iDroid icon → **Settings** → **Device** → **Package environment**), a bootstrap installed with **Install Bootstrap…** and **Enable tweak injection** turned on. Without tweak injection the package installs but iOS never loads its hooks.
+- [ElleKit](https://github.com/owngoal-dev/ellekit) (`>= 1.2`), which loads the hooks. Upstream `https://iauth.cc/` indexes the official upstream ElleKit builds (from `https://apt.owngoal.dev` for RootHide and `https://ellekit.space` for Rootless). On the self-hosted fork repo `https://new.zyga.me/iauth/`, install ElleKit from those official repos first before upgrading to `0.7.0-duo1`.
 - Internet access on the device (the first iCloud sign-in downloads ~55 MB from Apple's official CDN once to initialize on-device qualification and caches it locally).
 
 ---
 
-## O3 / iPhone Duo & Fork Changes (`0.6.0-duo1`)
+## O3 / iPhone Duo & Fork Changes (`0.7.0-duo1`)
 
-This fork (`zygame/iauth`, branch `feat/o3-iphone-duo`) merges upstream `tiann/iauth v0.6.0` and adds O3 / iPhone Duo deployment support plus self-hosted Sileo repository publishing.
+This fork (`zygame/iauth`, branch `feat/o3-iphone-duo`) merges upstream `tiann/iauth v0.7.0` (`9e2a1e3`) and adds O3 / iPhone Duo deployment support plus self-hosted Sileo / Irisin publishing (`https://new.zyga.me/iauth/`).
 
-### Fork Adaptations (`zygame/iauth`)
-- **Python deployment tooling**: Replaced `deploy.sh` logic with `scripts/deploy.py` (with unit tests in `scripts/test_deploy.py`), supporting `--app o3 --guest duo` (`iPhone19,4` / `24B91034`, `files/duo/root`), read-only `--check`, root `su` fallback when `run-as` is unavailable, and lingering guest daemon cleanup before install (including `idroid-fairplayd`).
-- **Self-hosted Sileo repository & Xcode CI build**: Switched package metadata, depictions and website links to `zygame/iauth` and `https://new.zyga.me/iauth/` (hosting only adapted `.deb` builds compiled via GitHub Actions `macos-latest` Xcode).
-
-### Merged Upstream Changes (`tiann/iauth v0.4.3 → v0.6.0`)
-- **Apple Configurator fallback (`v0.4.4`)**: Added `/v1/configurator/{auth,acquire,erase}` in `idroid-anisetted` and automatic fallback in `auth_compat.mm` for iOS-only App Store apps.
-- **Per-device serial (`v0.4.4`)**: Removed hardcoded shared hardware defaults from `idroid-nacd` and propagated `X-Apple-I-SRL-NO` consistently across GSA / AuthKit / AppleAccount requests.
-- **GSA reprovision loop fix & per-account throttle (`v0.4.5`, #6)**: Prevented infinite reprovision loops via exponential backoff termination and switched renewal throttling to a per-account 1-minute window.
-- **Sileo repo output guard (`v0.4.5`, #8)**: `scripts/build_sileo_repo.py` now refuses `--out-dir` values that overlap `--debs-dir` or `--static-dir`.
-- **Offline FairPlay decryption (`v0.6.0`, #10)**: Added `idroid-fairplayd` (`:6968`, pure `arm64`) and `AppleAuthImporter.app` (the home-screen **iAuth** app) so a user-imported `.fpauth` or 16-byte iPhone credential can decrypt App Store IPAs offline; `AuthCompat.dylib` / `installd` hooks verify the freshly decrypted binaries.
-- **Bilingual documentation website (`v0.6.0`)**: `scripts/build_site.py` renders `site/` (English + 中文) into the Sileo repository, replacing the single `repo/index.html` page; `deploy.sh` now installs with `dpkg --no-triggers` and cleans up `idroid-fairplayd`.
-
-### Current Verification Status
-- Deployed and initialized on O3 1513 / iPhone Duo (`iPhone19,4` / `24B91034`): background daemons initialized (`identity.json`, `gsa_profile.bin`, `store_profile.bin`, and `AppleAccount_26A434` created). Full iCloud and App Store end-to-end verification is ongoing; the v0.6.0 FairPlay / iAuth additions have not yet been exercised on the Duo.
-- **Sileo source persistence note**: On O3 Duo, if Sileo fails to save newly added repos into `/var/jb/etc/apt/sources.list.d/sileo.sources` after exit, write the source entry via ADB or install directly with `./deploy.sh --app o3 --guest duo`.
+- **Python deployment tooling (`scripts/deploy.py` & `scripts/test_deploy.py`)**: Supports `--app o3 --guest duo` (`iPhone19,4` / `24B91034`, `files/duo/root`), read-only `--check`, root `su` fallback when `run-as` is unavailable, RootHide (`.jbroot-*` / `iphoneos-arm64e`) and rootless (`/var/jb` / `iphoneos-arm64`) auto-detection, `--packages` / `--sileo` kernel switch detection, `ellekit` dependency check, `--no-triggers` offline install, and lingering `idroid-fairplay*` / daemon cleanup.
+- **Self-hosted repository & Xcode CI build**: Hosts only adapted Xcode-compiled `.deb` builds at `https://new.zyga.me/iauth/`. Upstream's `0.7.0` removes bundled `TweakInject.dylib` and requires `Depends: ellekit (>= 1.2)`.
 
 ```sh
 ./deploy.sh --app o3 --guest duo --check
 ./deploy.sh --app o3 --guest duo
 ```
 
-Use `--guest phone` for `iPhone14,7` / `24B156`. See [deployment details](docs/building-and-deploying.md).
+Use `--guest phone` for `iPhone14,7` / `24B156`. On O3 Duo, if Sileo fails to persist newly added repos into `sileo.sources`, write the source entry via ADB or deploy via `./deploy.sh --app o3 --guest duo`. See [deployment details](docs/building-and-deploying.md).
+
+---
 
 ## Installation
 
-### Option 1: Install via Sileo Repository (Recommended)
+### Option 1: Install via Irisin / Sileo (Recommended)
 
-1. Open **Sileo** inside iDroid → **Sources** → **`+`** and add:
+1. Open **Irisin** (or **Sileo**) inside iDroid → **Repositories / Sources** → **`+`** and add:
    ```text
    https://new.zyga.me/iauth/
    ```
-   *(Or open that URL in Safari and tap **Add to Sileo**.)*
-2. Search for **iDroid Apple Auth** (`dev.idroid.ext.appleauth`) and tap **Get** → **Confirm**.
-3. **Restart iDroid / O3** (iDroid settings → **Shut down all instances**, then open it again) so the background services and compatibility hooks start cleanly.
+   *(Upstream official repo: `https://iauth.cc/`.)*
+2. Make sure **ElleKit (`>= 1.2`)** is installed (`https://apt.owngoal.dev` for RootHide, `https://ellekit.space` for Rootless), then search for **iDroid Apple Auth** (`dev.idroid.ext.appleauth`) and install.
+3. **Restart iDroid / O3** (settings → **Shut down all instances**, then open it again) so the background services and compatibility hooks start cleanly.
 
 ### Option 2: Install a `.deb` Package Manually
 
-1. Download the latest `dev.idroid.ext.appleauth_<version>_iphoneos-arm64.deb` from [GitHub Releases](https://github.com/zygame/iauth/releases) (or build it from source—see Option 3).
-2. Install it inside iDroid using **Sileo** or `dpkg -i`:
-   ```sh
-   dpkg -i /path/to/dev.idroid.ext.appleauth_<version>_iphoneos-arm64.deb
-   ```
+1. Download the latest package for your bootstrap from [GitHub Releases](https://github.com/zygame/iauth/releases) (or build it from source—see Option 3):
+
+   | Bootstrap | Package |
+   | --- | --- |
+   | RootHide | `dev.idroid.ext.appleauth_<version>_iphoneos-arm64e.deb` |
+   | Rootless | `dev.idroid.ext.appleauth_<version>_iphoneos-arm64.deb` |
+2. Open it in **Irisin** / **Sileo** inside iDroid, or run `dpkg -i` as root after installing ElleKit.
 3. **Restart iDroid / O3**.
 
 ### Option 3: Build from Source & Deploy via `adb`
@@ -88,14 +79,15 @@ Use `--guest phone` for `iPhone14,7` / `24B156`. See [deployment details](docs/b
 Requires macOS with Xcode iOS SDK, `cmake`, `git`, `curl`, `python3`, and `adb`:
 
 ```sh
-# Build the .deb package (automatically fetches verified dependencies)
+# Build both .deb packages (automatically fetches verified dependencies)
 ./build.sh
 
-# Build and deploy directly to a connected Android device running iDroid
+# Build and deploy the matching one to a connected Android device running iDroid / O3
+# (ElleKit must already be installed there)
 ANDROID_SERIAL=<device-serial> ./deploy.sh --build
 ```
 
-The built package is output to `out/dev.idroid.ext.appleauth_<version>_iphoneos-arm64.deb`.
+The built packages are output to `out/dev.idroid.ext.appleauth_<version>_iphoneos-{arm64,arm64e}.deb`.
 
 ---
 
@@ -104,7 +96,7 @@ The built package is output to `out/dev.idroid.ext.appleauth_<version>_iphoneos-
 ### 1. Sign In to Your Apple Account & iCloud
 
 1. Restart iDroid after installation and open **Settings**.
-2. Tap **Sign in to your iPhone** and enter your Apple Account credentials.
+2. Tap **Sign in to your iPhone** and enter your Apple Account **email address** and password (avoid using a phone number as the username, which can fail with *"Verification Failed"*).
 3. Complete the **Two-Factor Authentication (2FA)** prompt when asked.
 4. **First-time iCloud login note**: On the very first iCloud sign-in, the on-device qualification service automatically downloads and caches ~55 MB from Apple's official CDN (typically ~30 seconds). Subsequent sign-ins use the local cache and complete in under a second.
 
@@ -121,10 +113,10 @@ App Store IPAs are FairPlay-encrypted (`cryptid=1`) even when Apple delivers the
 1. Get one of these on a real Apple device signed in to the same Apple Account:
    - **Apple Silicon Mac**: Install at least one iPhone/iPad app from the Mac App Store, then export `authorization.fpauth` with [`WindySha/iOSStore`](https://github.com/WindySha/iOSStore)'s `ipadownload-fpauth` tool or `ipatool-rs fairplay-export-auth`. This is the portable `IPATFPA1` `.fpauth` format (the Mac's hardware binding + `SC Info.sidb`).
    - **Jailbroken iPhone**: Use `ipadecrypt` to export a 16-byte credential (or copy an existing `~/.ipadecrypt/credentials/*.bin`); the file is exactly 16 bytes.
-2. Transfer the file into iDroid—for example into **Files → On My iPhone** (via iDroid's Android↔iOS file bridge or Safari Downloads), **Files → On My iPhone → iAuth** (`iAuth`'s `Documents` folder), `/var/mobile/Media/iDroidShare`, or `/var/jb/tmp`.
+2. Transfer the file into iDroid—for example into **Files → On My iPhone** (via iDroid's Android↔iOS file bridge or Safari Downloads), **Files → On My iPhone → iAuth** (`iAuth`'s `Documents` folder), `/var/mobile/Media/iDroidShare`, or the bootstrap's `/tmp`.
 3. Open the **iAuth** app on the Home Screen and tap **选择授权文件…**:
    - The built-in local file browser automatically scans and lists `.fpauth` (`IPATFPA1`) and 16-byte credential files under **已发现的授权文件** for one-tap import.
-   - You can also browse local directories (**我的 iPhone** / **iAuth 文稿** / **iDroid 共享目录** / **下载** / `/var/jb/tmp`), use **手动输入文件路径…**, or tap a `.fpauth` file directly in **Files** and open it in **iAuth**.
+   - You can also browse local directories (**我的 iPhone** / **iAuth 文稿** / **iDroid 共享目录** / **下载** / **越狱环境临时目录**), use **手动输入文件路径…**, or tap a `.fpauth` file directly in **Files** and open it in **iAuth**.
    - Confirm the status card shows **授权已导入**. Use **清除授权** to remove the imported authorization at any time.
    - CLI fallback (inside a guest shell): `idroid-fairplayd import /path/to/authorization.fpauth --replace`, then confirm `idroid-fairplayd status` reports `available=yes`.
 4. Download or reinstall the app from the **App Store**. `AuthCompat.dylib` asks `idroid-fairplayd` to download the CDN IPA, inject store `SC_Info/*.sinf` when absent, and decrypt encrypted Mach-O pages offline, then points `appstored` at the decrypted local IPA while `AuthCompat.dylib` in `installd` verifies only those freshly decrypted executable SHA-256 digests (preserving original Apple entitlements). Any encrypted app installed before importing an authorization must be reinstalled.
@@ -137,20 +129,22 @@ Open **Settings → [Your Name] → Sign Out** as usual.
 
 ### 5. Optional: Change Default Signed-Out Storefront
 
-When signed out of the App Store, the default storefront is `143465-19,29`. To use a different storefront code, write it to `/var/jb/var/db/idroid-auth/storefront.txt` inside the iOS guest (for example, `143441-1,29` for the US storefront) and relaunch the App Store.
+When signed out of the App Store, the default storefront is `143465-19,29`. To use a different storefront code, write it to `/var/db/idroid-auth/storefront.txt` in the bootstrap (see [paths](#troubleshooting--uninstall); for example, `143441-1,29` for the US storefront) and relaunch the App Store.
 
 ---
 
 ## Troubleshooting & Uninstall
 
-- **Check service logs** (inside the iOS guest; all logs rotate at 512 KB and contain no PII):
-  - `/var/jb/tmp/anisetted.log` — Apple Account & App Store signing daemon
-  - `/var/jb/tmp/nacd.log` — On-device iCloud qualification daemon
-  - `/var/jb/tmp/fairplayd.log` — Offline FairPlay decryption daemon
-  - `/var/jb/tmp/auth-compat.log` — Compatibility layer trace log
-- **Run built-in self-test**: Create `/var/jb/tmp/.run-auth-selftest` before booting iDroid; after startup, inspect `/var/jb/tmp/auth-selftest.log`.
-- **Reset local auth state**: Remove files under `/var/jb/var/db/idroid-auth/` and restart iDroid to reprovision a fresh device identity.
-- **Uninstall**: Remove `dev.idroid.ext.appleauth` via **Sileo** or `dpkg -r dev.idroid.ext.appleauth`, then restart iDroid.
+The paths below are inside the bootstrap. On **RootHide** a terminal in the iOS guest uses them as they are; on **Rootless** put `/var/jb` in front.
+
+- **Check service logs** (all logs rotate at 512 KB and contain no PII):
+  - `/tmp/anisetted.log` — Apple Account & App Store signing daemon
+  - `/tmp/nacd.log` — On-device iCloud qualification daemon
+  - `/tmp/fairplayd.log` — Offline FairPlay decryption daemon
+  - `/tmp/auth-compat.log` — Compatibility layer trace log
+- **Run built-in self-test**: Create `/tmp/.run-auth-selftest` before booting iDroid; after startup, inspect `/tmp/auth-selftest.log`.
+- **Reset local auth state**: Remove files under `/var/db/idroid-auth/` and restart iDroid to reprovision a fresh device identity.
+- **Uninstall**: Remove `dev.idroid.ext.appleauth` via **Irisin** or `dpkg -r dev.idroid.ext.appleauth`, then restart iDroid.
 
 ---
 

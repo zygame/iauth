@@ -3,7 +3,7 @@ description: 在 iDroid 中登录 Apple 账户并通过双重认证的步骤，�
 heading: 登录 Apple 账户和 iCloud
 nav: 登录账户
 lede: 装好 iAuth 后，在 iOS 的“设置”里登录，步骤和 iPhone 上一样，包括输入双重认证的验证码。全程不需要 Mac。
-updated: 2026-12-26
+updated: 2026-12-28
 ---
 <h2 id="before">开始之前</h2>
 <ul>
@@ -15,7 +15,7 @@ updated: 2026-12-26
 <h2 id="steps">登录</h2>
 <ol class="steps">
 <li>在 iOS 中打开<b>设置</b>，点最上方的登录入口。</li>
-<li>输入 Apple 账户的邮箱或手机号，再输入密码。</li>
+<li>输入 Apple 账户的<b>邮箱地址</b>，再输入密码。请尽量不要用手机号作为用户名登录，手机号路径可能会触发“验证失败”。</li>
 <li>输入受信任设备或短信收到的六位验证码。</li>
 <li>停留在这个页面，等登录完成。第一次会比较久，原因见下文。</li>
 </ol>
@@ -42,7 +42,9 @@ updated: 2026-12-26
 <div class="note warn"><p>下次登录 iCloud 时，需要重新从 Apple 下载那 55 MB。为加密 App 导入的授权会保留。</p></div>
 <ol class="steps">
 <li>如果已经登录，请先退出登录。</li>
-<li>从 Sileo 安装一个终端，例如 NewTerm，然后运行：
+<li>从 Irisin 安装一个终端，例如 NewTerm。RootHide 环境运行：
+<pre><code>rm -f /var/db/idroid-auth/*</code></pre>
+<p>Rootless 环境运行：</p>
 <pre><code>rm -f /var/jb/var/db/idroid-auth/*</code></pre>
 <p>提示 <code>fairplay</code> 是一个目录，属于正常情况。</p></li>
 <li>在 iDroid 设置里点<b>关闭所有实例</b>，重新打开 iDroid，再登录。</li>

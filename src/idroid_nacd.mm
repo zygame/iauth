@@ -10,7 +10,9 @@
 // AppleAccount is extracted directly from Apple's official pinned restore archive
 // (UniversalMac_27.0.1_26A434_Restore.ipsw) via authenticated AEA/APFS/dyld-cache
 // HTTP Range requests (~55 MB), verified against its pinned SHA-256 digest, and cached
-// under /var/jb/var/db/idroid-auth/AppleAccount_26A434.
+// under <bootstrap>/var/db/idroid-auth/AppleAccount_26A434.
+
+#include "daemon_setup.h"
 
 #import <CommonCrypto/CommonDigest.h>
 #import <Foundation/Foundation.h>
@@ -67,9 +69,6 @@ using namespace ipa;
 #endif
 
 constexpr uint16_t kDefaultPort = 19836;
-constexpr const char* kDefaultStateDir = "/var/jb/var/db/idroid-auth";
-constexpr const char* kLogPath = "/var/jb/tmp/nacd.log";
-constexpr const char* kLogBackupPath = "/var/jb/tmp/nacd.log.1";
 constexpr long kLogMaxBytes = 512 * 1024;
 constexpr int64_t kSessionTtlMs = 540LL * 1000LL;  // 9 minutes
 
@@ -80,6 +79,21 @@ constexpr const char* kAppleAccountSha256 =
 
 constexpr const char* kNacCertUrl = "https://setup.icloud.com/setup/qualify/cert?ver=P3.13.0";
 constexpr const char* kNacSessionUrl = "https://setup.icloud.com/setup/qualify/session";
+
+const char* default_state_dir() {
+  static const char* const path = idroid_jbpath("/var/db/idroid-auth");
+  return path;
+}
+
+const char* log_path() {
+  static const char* const path = idroid_jbpath("/tmp/nacd.log");
+  return path;
+}
+
+const char* log_backup_path() {
+  static const char* const path = idroid_jbpath("/tmp/nacd.log.1");
+  return path;
+}
 
 pthread_mutex_t g_log_mu = PTHREAD_MUTEX_INITIALIZER;
 FILE* g_log_fp = nullptr;
@@ -95,8 +109,8 @@ int64_t monotonic_ms() {
 void log_open() {
   pthread_mutex_lock(&g_log_mu);
   if (!g_log_fp) {
-    g_log_fp = fopen(kLogPath, "a");
-    if (g_log_fp) chmod(kLogPath, 0644);
+    g_log_fp = fopen(log_path(), "a");
+    if (g_log_fp) chmod(log_path(), 0644);
   }
   pthread_mutex_unlock(&g_log_mu);
 }
@@ -122,9 +136,9 @@ void logf(const char* fmt, ...) {
   if (g_log_fp) {
     if (ftell(g_log_fp) >= kLogMaxBytes) {
       fclose(g_log_fp);
-      rename(kLogPath, kLogBackupPath);
-      g_log_fp = fopen(kLogPath, "a");
-      if (g_log_fp) chmod(kLogPath, 0644);
+      rename(log_path(), log_backup_path());
+      g_log_fp = fopen(log_path(), "a");
+      if (g_log_fp) chmod(log_path(), 0644);
     }
     if (g_log_fp) {
       fputs(line, g_log_fp);
@@ -1073,8 +1087,6 @@ class NacDaemon {
   }
 
   void init_dirs() {
-    mkdir("/var/jb/var", 0755);
-    mkdir("/var/jb/var/db", 0755);
     mkdir(state_dir_.c_str(), 0755);
     chmod(state_dir_.c_str(), 0755);
   }
@@ -1474,9 +1486,10 @@ int main(int argc, char** argv) {
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, on_sig);
     signal(SIGINT, on_sig);
+    idroid_daemon_setup("nacd");
 
     uint16_t port = kDefaultPort;
-    std::string state_dir = kDefaultStateDir;
+    std::string state_dir = default_state_dir();
     bool test_once = false;
     bool fetch_only = false;
 

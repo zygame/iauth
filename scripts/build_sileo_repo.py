@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Generate a static flat APT repository for Sileo (rootless iphoneos-arm64).
+"""Generate a static flat APT repository for Irisin and Sileo.
+
+Each version has a package per bootstrap: iphoneos-arm64e for RootHide and
+iphoneos-arm64 for rootless. Package managers offer only the one for their own.
 
 Parses .deb packages directly in pure Python (no dpkg-scanpackages required),
 generates Packages / Packages.gz / Packages.bz2 / Packages.xz / Release,
@@ -32,6 +35,8 @@ from build_site import render_site
 AR_MAGIC = b"!<arch>\n"
 # The package the website is about.
 SITE_PACKAGE = "dev.idroid.ext.appleauth"
+# What Release declares while there is no package yet.
+ARCHITECTURES = {"iphoneos-arm64", "iphoneos-arm64e"}
 
 
 def parse_ar_members(data: bytes) -> Dict[str, bytes]:
@@ -132,8 +137,8 @@ def build_package_stanza(
     base_url: str,
     available_depictions: set[str],
     has_repo_icon: bool,
-) -> Tuple[str, str, str]:
-    """Return (package_id, version, formatted_stanza)."""
+) -> Tuple[str, str, str, str]:
+    """Return (package_id, version, architecture, formatted_stanza)."""
     deb_bytes = deb_path.read_bytes()
     ctrl_text = extract_control_text(deb_bytes)
     fields = parse_control_fields(ctrl_text)
@@ -145,8 +150,9 @@ def build_package_stanza(
 
     pkg = field_map.get("package", "")
     ver = field_map.get("version", "")
-    if not pkg or not ver:
-        raise ValueError(f"{deb_path.name}: control missing Package or Version")
+    arch = field_map.get("architecture", "")
+    if not pkg or not ver or not arch:
+        raise ValueError(f"{deb_path.name}: control missing Package, Version or Architecture")
 
     base = base_url.rstrip("/")
     if base and pkg in available_depictions:
@@ -167,7 +173,7 @@ def build_package_stanza(
     )
 
     lines = [f"{k}: {v}" for k, v in kept]
-    return pkg, ver, "\n".join(lines) + "\n"
+    return pkg, ver, arch, "\n".join(lines) + "\n"
 
 
 def update_depiction_metadata(
@@ -241,13 +247,32 @@ def contains_path(directory: Path, path: Path) -> bool:
     )
 
 
+def load_deb_urls(path: Path) -> Dict[str, str]:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: expected a JSON object mapping filenames to URLs")
+    urls: Dict[str, str] = {}
+    for name, url in raw.items():
+        if not isinstance(name, str) or not isinstance(url, str):
+            raise ValueError(f"{path}: keys and values must be strings")
+        if not url.startswith(("https://", "http://")) or any(ch.isspace() for ch in url):
+            raise ValueError(f"{path}: invalid URL for {name!r}: {url!r}")
+        urls[name] = url
+    return urls
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build static Sileo APT repository")
+    parser = argparse.ArgumentParser(description="Build static APT repository")
     parser.add_argument(
         "--debs-dir",
         type=Path,
         required=True,
         help="Directory containing input .deb packages",
+    )
+    parser.add_argument(
+        "--deb-urls",
+        type=Path,
+        help="Optional JSON mapping of .deb filenames to external download URLs (e.g. GitHub Releases)",
     )
     parser.add_argument(
         "--out-dir",
@@ -269,30 +294,34 @@ def main() -> int:
     parser.add_argument(
         "--base-url",
         default="https://new.zyga.me/iauth",
-        help="Public HTTPS base URL of the Sileo repository",
+        help="Public HTTPS base URL of the repository",
     )
     parser.add_argument("--origin", default="iDroid Apple Auth")
     parser.add_argument("--label", default="iDroid Apple Auth")
     parser.add_argument(
         "--description",
-        default="Official Sileo repository for dev.idroid.ext.appleauth (iDroid rootless)",
+        default="Official repository for dev.idroid.ext.appleauth (iDroid RootHide and rootless)",
     )
-    parser.add_argument("--architectures", default="iphoneos-arm64")
     args = parser.parse_args()
 
     out_dir: Path = args.out_dir
     if contains_path(out_dir, args.debs_dir):
         parser.error("--out-dir must not equal or contain --debs-dir")
+    if args.deb_urls and contains_path(out_dir, args.deb_urls):
+        parser.error("--out-dir must not equal or contain --deb-urls")
     if contains_path(out_dir, args.static_dir) or contains_path(args.static_dir, out_dir):
         parser.error("--out-dir and --static-dir must not overlap")
     if args.site_dir and (
         contains_path(out_dir, args.site_dir) or contains_path(args.site_dir, out_dir)
     ):
         parser.error("--out-dir and --site-dir must not overlap")
+
+    deb_urls = load_deb_urls(args.deb_urls) if args.deb_urls else {}
+
     if out_dir.exists():
         shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     debs_out = out_dir / "debs"
-    debs_out.mkdir(parents=True, exist_ok=True)
 
     # Copy static assets (assets/, depiction/, CydiaIcon.png, etc.)
     if args.static_dir and args.static_dir.is_dir():
@@ -315,29 +344,37 @@ def main() -> int:
     has_repo_icon = (out_dir / "CydiaIcon.png").is_file()
 
     deb_files = sorted(args.debs_dir.glob("*.deb")) if args.debs_dir.is_dir() else []
-    stanzas: List[Tuple[str, str, str]] = []
+    stanzas: List[Tuple[str, str, str, str]] = []
     latest_by_pkg: Dict[str, str] = {}
-    latest_deb: Dict[str, Path] = {}
+    site_debs: Dict[Tuple[str, str], Tuple[Path, str]] = {}  # SITE_PACKAGE by version and architecture
 
     for deb in deb_files:
-        dst = debs_out / deb.name
-        shutil.copy2(deb, dst)
-        pkg, ver, stanza = build_package_stanza(
-            dst,
-            f"debs/{deb.name}",
+        external_url = deb_urls.get(deb.name)
+        if external_url:
+            src = deb
+            filename = external_url
+        else:
+            debs_out.mkdir(parents=True, exist_ok=True)
+            src = debs_out / deb.name
+            shutil.copy2(deb, src)
+            filename = f"debs/{deb.name}"
+        pkg, ver, arch, stanza = build_package_stanza(
+            src,
+            filename,
             args.base_url,
             available_depictions,
             has_repo_icon,
         )
-        stanzas.append((pkg, ver, stanza))
+        stanzas.append((pkg, ver, arch, stanza))
+        if pkg == SITE_PACKAGE:
+            site_debs[(ver, arch)] = (src, filename)
         if pkg not in latest_by_pkg or version_sort_key(ver) > version_sort_key(
             latest_by_pkg[pkg]
         ):
             latest_by_pkg[pkg] = ver
-            latest_deb[pkg] = dst
 
-    stanzas.sort(key=lambda x: (x[0], version_sort_key(x[1])))
-    packages_bytes = "\n".join(s[2] for s in stanzas).encode("utf-8")
+    stanzas.sort(key=lambda x: (x[0], version_sort_key(x[1]), x[2]))
+    packages_bytes = "\n".join(s[3] for s in stanzas).encode("utf-8")
     packages_gz = gzip.compress(packages_bytes, compresslevel=9, mtime=0)
     packages_bz2 = bz2.compress(packages_bytes, compresslevel=9)
     packages_xz = lzma.compress(packages_bytes)
@@ -357,7 +394,7 @@ def main() -> int:
         origin=args.origin,
         label=args.label,
         description=args.description,
-        architectures=args.architectures,
+        architectures=" ".join(sorted({s[2] for s in stanzas} or ARCHITECTURES)),
         now_utc=now_utc,
     )
     (out_dir / "Release").write_bytes(release_bytes)
@@ -369,20 +406,26 @@ def main() -> int:
 
     if args.site_dir:
         package = None
-        if SITE_PACKAGE in latest_deb:
-            deb = latest_deb[SITE_PACKAGE]
+        if SITE_PACKAGE in latest_by_pkg:
+            latest = latest_by_pkg[SITE_PACKAGE]
             package = {
-                "version": latest_by_pkg[SITE_PACKAGE],
-                "filename": f"debs/{deb.name}",
-                "size": str(deb.stat().st_size),
-                "sha256": hashlib.sha256(deb.read_bytes()).hexdigest(),
+                "version": latest,
+                "debs": {
+                    arch: {
+                        "filename": filename,
+                        "size": deb.stat().st_size,
+                        "sha256": hashlib.sha256(deb.read_bytes()).hexdigest(),
+                    }
+                    for (ver, arch), (deb, filename) in site_debs.items()
+                    if ver == latest
+                },
             }
         pages = render_site(args.site_dir, out_dir, args.base_url, package)
         print(f"Rendered {len(pages)} website page(s)")
 
     print(
-        f"Generated Sileo repo in {out_dir} with {len(stanzas)} package(s): "
-        + (", ".join(f"{p} {v}" for p, v, _ in stanzas) if stanzas else "(empty)")
+        f"Generated APT repo in {out_dir} with {len(stanzas)} package(s): "
+        + (", ".join(f"{p} {v} {a}" for p, v, a, _ in stanzas) if stanzas else "(empty)")
     )
     return 0
 

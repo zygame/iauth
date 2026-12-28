@@ -3,7 +3,7 @@ description: Download App Store apps on iDroid with iAuth, find out why some app
 heading: Download from the App Store on iDroid
 nav: App Store
 lede: Search, tap Get and enter your password. Installing works right away; opening most apps needs an authorization from your own account, which you import once.
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 <h2 id="download">Download an app</h2>
 <ol class="steps">
@@ -26,7 +26,7 @@ updated: 2026-12-26
 <h3 id="configurator">Still not compatible: check the Configurator session</h3>
 <p>In Safari inside iDroid, open <code>http://127.0.0.1:6969/v1/configurator/status</code>. If <code>authenticated</code> is <code>false</code>, Apple may want a two-factor code for this channel. You can give it one in a terminal:</p>
 <ol class="steps">
-<li>Install a terminal, such as NewTerm, and <code>curl</code> from Sileo. Then run:
+<li>Install a terminal, such as NewTerm, and <code>curl</code> from Irisin. Then run:
 <pre><code>curl --data @- -H 'Content-Type: application/json' http://127.0.0.1:6969/v1/configurator/auth</code></pre></li>
 <li>Type this line with your own details, press Return, then Control-D. Typed this way, the password does not end up in the terminal's history.
 <pre><code>{"email":"you@example.com","password":"your password"}</code></pre></li>
@@ -37,8 +37,11 @@ updated: 2026-12-26
 
 <section data-faq>
 <h2 id="change-country">How do I change the App Store's country?</h2>
-<p>When you are signed in, the store follows your Apple Account's country. When you are signed out, iAuth shows the store of mainland China by default. To choose another, write its code to <code>/var/jb/var/db/idroid-auth/storefront.txt</code> and reopen the App Store. For the United States the code is <code>143441-1,29</code>.</p>
+<p>When you are signed in, the store follows your Apple Account's country. When you are signed out, iAuth shows the store of mainland China by default. To choose another, write its code to the file <code>storefront.txt</code> in iAuth's data folder, with a terminal, and reopen the App Store. For the United States the code is <code>143441-1,29</code>.</p>
 </section>
+<p>On RootHide:</p>
+<pre><code>echo '143441-1,29' > /var/db/idroid-auth/storefront.txt</code></pre>
+<p>On Rootless:</p>
 <pre><code>echo '143441-1,29' > /var/jb/var/db/idroid-auth/storefront.txt</code></pre>
 
 <h2 id="limits">What doesn't work yet</h2>

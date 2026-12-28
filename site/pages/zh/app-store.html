@@ -3,7 +3,7 @@ description: 用 iAuth 在 iDroid 上从 App Store 下载 App，了解有些 App
 heading: 在 iDroid 上从 App Store 下载 App
 nav: App Store
 lede: 搜索，点“获取”，输入密码。安装马上就能用；但大多数 App 要打开，还需要导入一次自己账户的授权。
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 <h2 id="download">下载 App</h2>
 <ol class="steps">
@@ -26,7 +26,7 @@ updated: 2026-12-26
 <h3 id="configurator">仍然提示不兼容：检查 Configurator 登录状态</h3>
 <p>在 iDroid 的 Safari 中打开 <code>http://127.0.0.1:6969/v1/configurator/status</code>。如果 <code>authenticated</code> 是 <code>false</code>，可能是 Apple 要求为这个渠道输入验证码。可以在终端里完成：</p>
 <ol class="steps">
-<li>从 Sileo 安装终端（例如 NewTerm）和 <code>curl</code>，然后运行：
+<li>从 Irisin 安装终端（例如 NewTerm）和 <code>curl</code>，然后运行：
 <pre><code>curl --data @- -H 'Content-Type: application/json' http://127.0.0.1:6969/v1/configurator/auth</code></pre></li>
 <li>把下面这行换成自己的账户信息后输入，按回车，再按 Control-D。这样输入，密码不会留在终端的历史记录里。
 <pre><code>{"email":"you@example.com","password":"你的密码"}</code></pre></li>
@@ -37,8 +37,11 @@ updated: 2026-12-26
 
 <section data-faq>
 <h2 id="change-country">怎样切换 App Store 的国家或地区？</h2>
-<p>登录后，商店跟随 Apple 账户所在的国家或地区。未登录时，iAuth 默认显示中国大陆的商店。想换成别的，请把代码写入 <code>/var/jb/var/db/idroid-auth/storefront.txt</code>，再重新打开 App Store。美国的代码是 <code>143441-1,29</code>。</p>
+<p>登录后，商店跟随 Apple 账户所在的国家或地区。未登录时，iAuth 默认显示中国大陆的商店。想换成别的，请在终端里把代码写入 iAuth 数据目录的 <code>storefront.txt</code> 文件，再重新打开 App Store。美国的代码是 <code>143441-1,29</code>。</p>
 </section>
+<p>RootHide 环境：</p>
+<pre><code>echo '143441-1,29' > /var/db/idroid-auth/storefront.txt</code></pre>
+<p>Rootless 环境：</p>
 <pre><code>echo '143441-1,29' > /var/jb/var/db/idroid-auth/storefront.txt</code></pre>
 
 <h2 id="limits">目前还不行的</h2>

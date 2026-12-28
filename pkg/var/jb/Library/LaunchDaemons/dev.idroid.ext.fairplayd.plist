@@ -9,16 +9,10 @@
 		<string>/var/jb/usr/libexec/idroid-fairplayd</string>
 		<string>--port</string>
 		<string>6968</string>
-		<string>--state-dir</string>
-		<string>/var/jb/var/db/idroid-auth</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
 	<true/>
-	<key>StandardOutPath</key>
-	<string>/var/jb/tmp/fairplayd-stdout.log</string>
-	<key>StandardErrorPath</key>
-	<string>/var/jb/tmp/fairplayd-stderr.log</string>
 </dict>
 </plist>

@@ -21,17 +21,10 @@ class Deployment(unittest.TestCase):
         context = patch.object(deploy, "ROOT", self.base)
         context.start()
         self.addCleanup(context.stop)
-        self.write("DEBIAN/control", "Package: test\nVersion: 1\nArchitecture: iphoneos-arm64\n")
-        self.write("out/test_1_iphoneos-arm64.deb", "payload")
-        self.write("lib/arm64/libikernel.so", '''#!/bin/sh
-set -eu
-echo "$@" >> calls
-if [ "$9" = --no-triggers ] && [ "$10" = -i ]; then
-    test "$(cat "$2/private${11}")" = payload
-else
-    printf 'Package: test\nStatus: install ok installed\nVersion: 1\n'
-fi
-''')
+        self.write("DEBIAN/control", "Package: test\nVersion: 1\nArchitecture: iphoneos-arm64\nDepends: ellekit (>= 1.2)\n")
+        self.write("out/test_1_iphoneos-arm64.deb", "payload-arm64")
+        self.write("out/test_1_iphoneos-arm64e.deb", "payload-arm64e")
+        self.write_kernel(supports_packages=False, has_ellekit=True)
         self.write("adb", '''#!/bin/sh
 set -eu
 test "$1 $2" = "shell -T"
@@ -52,7 +45,46 @@ eval "$(printf '%s' "$3" | sed 's/^run-as /run_as /')"
         path.write_text(data)
         path.chmod(0o755)
 
-    def guest(self, home="files/duo", build="24B91034"):
+    def write_kernel(self, *, supports_packages=False, has_ellekit=True):
+        flag_comment = "# supports --packages\n" if supports_packages else ""
+        ellekit_out = "Package: ellekit\nStatus: install ok installed\nVersion: 1.2\n" if has_ellekit else ""
+        self.write("lib/arm64/libikernel.so", f'''#!/bin/sh
+set -eu
+{flag_comment}echo "$@" >> calls
+root="$2"
+dpkg_bin="$8"
+case "$dpkg_bin" in
+    /var/jb/*)
+        jb="$root/private/var/jb"
+        arch="iphoneos-arm64"
+        want="payload-arm64"
+        prefix="/var/jb"
+        ;;
+    */.jbroot-*/*)
+        jb="$root${{dpkg_bin%/usr/bin/dpkg}}"
+        arch="iphoneos-arm64e"
+        want="payload-arm64e"
+        prefix=""
+        ;;
+    *)
+        echo "unexpected dpkg path: $dpkg_bin" >&2
+        exit 1
+        ;;
+esac
+if [ "$9" = -s ] && [ "${{10}}" = ellekit ]; then
+    printf %s "{ellekit_out}"
+elif [ "$9" = --no-triggers ] && [ "${{10}}" = -i ]; then
+    rel="${{11#$prefix}}"
+    test "$(cat "$jb$rel")" = "$want"
+elif [ "$9" = -s ] && [ "${{10}}" = test ]; then
+    printf 'Package: test\nStatus: install ok installed\nVersion: 1\nArchitecture: %s\n' "$arch"
+else
+    echo "unexpected dpkg args: $9 ${{10:-}}" >&2
+    exit 1
+fi
+''')
+
+    def guest(self, home="files/duo", build="24B91034", roothide=False):
         if home == "files/duo":
             self.write("files/device", "iPhone19,4\n")
         model = "iPhone19,4" if home == "files/duo" else "iPhone14,7"
@@ -62,16 +94,21 @@ eval "$(printf '%s' "$3" | sed 's/^run-as /run_as /')"
         root = home + "/root/"
         info = dict(ProductVersion="27.2.1", ProductBuildVersion=build)
         self.write(root + "System/Library/CoreServices/SystemVersion.plist", plistlib.dumps(info).decode())
-        self.write(root + "private/var/jb/Library/dpkg/status", "")
-        self.write(root + "private/var/jb/usr/bin/dpkg", "")
+        if roothide:
+            jbroot = "/private/var/containers/Bundle/Application/.jbroot-TEST1234"
+            self.write(root + "private/var/db/idroid/bootstrap.plist", f"<string>{jbroot}</string>\n")
+            jb = root + jbroot.lstrip("/")
+        else:
+            jb = root + "private/var/jb"
+        self.write(jb + "/Library/dpkg/status", "")
+        self.write(jb + "/usr/bin/dpkg", "")
 
     def test_duo(self):
         self.guest()
         deploy.deploy(self.args)
         calls = Path("calls").read_text()
         self.assertIn("force-stop dev.idroid.o3", calls)
-        self.assertIn("--root files/duo/root --scratch files/duo/dev/dpkg", calls)
-        self.assertIn("--no-triggers -i /var/jb/tmp/iauth.", calls)
+        self.assertIn("--root files/duo/root --scratch files/duo/dev/dpkg --panel-port 0 --sileo /var/jb/usr/bin/dpkg --no-triggers -i /var/jb/tmp/", calls)
         self.assertIn("start -n dev.idroid.o3/dev.idroid.panel.MainActivity", calls)
         self.assertFalse(Path("files/root").exists())
         self.assertFalse(list(Path("files/duo/root/private/var/jb/tmp").iterdir()))
@@ -147,6 +184,25 @@ eval "$3"
         self.assertIn("force-stop dev.idroid.o3", calls)
         self.assertIn("--root files/duo/root --scratch files/duo/dev/dpkg", calls)
         self.assertIn("start -n dev.idroid.o3/dev.idroid.panel.MainActivity", calls)
+
+    def test_roothide(self):
+        self.write_kernel(supports_packages=True, has_ellekit=True)
+        self.guest(roothide=True)
+        deploy.deploy(self.args)
+        calls = Path("calls").read_text()
+        self.assertIn("--panel-port 0 --packages /private/var/containers/Bundle/Application/.jbroot-TEST1234/usr/bin/dpkg --no-triggers -i /tmp/", calls)
+        self.assertNotIn("/var/jb/tmp/", calls)
+        tmp_dir = Path("files/duo/root/private/var/containers/Bundle/Application/.jbroot-TEST1234/tmp")
+        self.assertFalse(list(tmp_dir.iterdir()))
+
+    def test_missing_ellekit(self):
+        self.write_kernel(supports_packages=True, has_ellekit=False)
+        self.guest(roothide=True)
+        with self.assertRaises(subprocess.CalledProcessError):
+            deploy.deploy(self.args)
+        calls = Path("calls").read_text()
+        self.assertIn("-s ellekit", calls)
+        self.assertNotIn("-i ", calls)
 
 
 if __name__ == "__main__":

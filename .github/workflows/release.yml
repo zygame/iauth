@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Create/update GitHub Release and publish to Sileo repository (uncheck for build-only dry run)"
+        description: "Create/update GitHub Release and publish to the APT repository (uncheck for build-only dry run)"
         type: boolean
         default: true
       prerelease:
@@ -93,12 +93,12 @@ jobs:
             build/deps
           key: deps-${{ runner.os }}-${{ runner.arch }}-ios${{ steps.xcode.outputs.sdk_ver }}-${{ hashFiles('fetch_deps.sh', 'build_deps.sh', 'patches/**') }}
 
-      - name: Build .deb package
+      - name: Build .deb packages
         run: ./build.sh
 
       - name: Verify binary architectures (arm64 vs arm64e)
         run: |
-          STAGE="out/stage/var/jb"
+          PAYLOAD="out/payload"
           check_arch() {
             file="$1"
             want="$2"
@@ -109,25 +109,40 @@ jobs:
               exit 1
             fi
           }
-          check_arch "$STAGE/usr/libexec/idroid-nacd" "arm64"
-          check_arch "$STAGE/usr/libexec/idroid-fairplayd" "arm64"
-          check_arch "$STAGE/Applications/AppleAuthImporter.app/AppleAuthImporter" "arm64e"
-          check_arch "$STAGE/usr/libexec/idroid-anisetted" "arm64e"
-          check_arch "$STAGE/usr/lib/TweakInject.dylib" "arm64e"
-          check_arch "$STAGE/usr/lib/TweakInject/AuthCompat.dylib" "arm64e"
-          check_arch "$STAGE/usr/libexec/idroid-auth-selftest" "arm64e"
+          check_arch "$PAYLOAD/usr/libexec/idroid-nacd" "arm64"
+          check_arch "$PAYLOAD/usr/libexec/idroid-fairplayd" "arm64"
+          check_arch "$PAYLOAD/Applications/AppleAuthImporter.app/AppleAuthImporter" "arm64e"
+          check_arch "$PAYLOAD/usr/libexec/idroid-anisetted" "arm64e"
+          check_arch "$PAYLOAD/usr/lib/TweakInject/AuthCompat.dylib" "arm64e"
+          check_arch "$PAYLOAD/usr/libexec/idroid-auth-selftest" "arm64e"
 
-          DEB="out/dev.idroid.ext.appleauth_${{ steps.meta.outputs.version }}_iphoneos-arm64.deb"
-          ls -lh "$DEB"
-          shasum -a 256 "$DEB" | tee "${DEB}.sha256"
+      - name: Verify package contents (RootHide vs rootless)
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          check_deb() {
+            arch="$1"
+            root="$2"
+            deb="out/dev.idroid.ext.appleauth_${VERSION}_${arch}.deb"
+            mkdir -p "out/check/$arch"
+            tar -xf "$deb" -C "out/check/$arch"
+            tar -xzf "out/check/$arch/control.tar.gz" -C "out/check/$arch"
+            grep -qx "Architecture: $arch" "out/check/$arch/control"
+            files="$(tar -tzf "out/check/$arch/data.tar.gz")"
+            for file in usr/lib/TweakInject/AuthCompat.dylib usr/libexec/idroid-anisetted; do
+              echo "$files" | grep -qx "\.$root/$file"
+            done
+            tar -xzOf "out/check/$arch/data.tar.gz" ".$root/Library/LaunchDaemons/dev.idroid.ext.anisetted.plist" |
+              grep -q "<string>$root/usr/libexec/idroid-anisetted</string>"
+            ls -lh "$deb"
+          }
+          check_deb iphoneos-arm64 /var/jb
+          check_deb iphoneos-arm64e ""
 
-      - name: Upload .deb build artifact
+      - name: Upload .deb build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: dev.idroid.ext.appleauth_${{ steps.meta.outputs.version }}_iphoneos-arm64
-          path: |
-            out/dev.idroid.ext.appleauth_${{ steps.meta.outputs.version }}_iphoneos-arm64.deb
-            out/dev.idroid.ext.appleauth_${{ steps.meta.outputs.version }}_iphoneos-arm64.deb.sha256
+          name: dev.idroid.ext.appleauth_${{ steps.meta.outputs.version }}
+          path: out/*.deb
 
       - name: Create or update GitHub Release
         if: steps.meta.outputs.should_publish == 'true'
@@ -136,12 +151,14 @@ jobs:
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
           VERSION="${{ steps.meta.outputs.version }}"
-          DEB="out/dev.idroid.ext.appleauth_${VERSION}_iphoneos-arm64.deb"
-          SHA256="$(awk '{print $1}' "${DEB}.sha256")"
+          ROOTHIDE="out/dev.idroid.ext.appleauth_${VERSION}_iphoneos-arm64e.deb"
+          ROOTLESS="out/dev.idroid.ext.appleauth_${VERSION}_iphoneos-arm64.deb"
+          ROOTHIDE_SHA256="$(shasum -a 256 "$ROOTHIDE" | awk '{print $1}')"
+          ROOTLESS_SHA256="$(shasum -a 256 "$ROOTLESS" | awk '{print $1}')"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; updating asset..."
-            gh release upload "$TAG" "$DEB" --clobber
+            echo "Release $TAG already exists; updating assets..."
+            gh release upload "$TAG" "$ROOTHIDE" "$ROOTLESS" --clobber
           else
             EXTRA_ARGS=""
             if [ "${{ inputs.prerelease }}" = "true" ]; then
@@ -150,14 +167,18 @@ jobs:
             NOTES="$(cat <<EOF
           ## iDroid Apple Auth ${TAG}
 
-          Standalone Apple Account, iCloud (with 2FA), and App Store compatibility package (\`dev.idroid.ext.appleauth\`) for **iDroid** (rootless \`/var/jb\`).
+          Standalone Apple Account, iCloud (with 2FA), and App Store compatibility package (\`dev.idroid.ext.appleauth\`) for **iDroid**.
 
-          - **Sileo Repository**: Add \`https://new.zyga.me/iauth/\` in Sileo
-          - **Manual Install**: Download the attached \`.deb\`, install via Sileo or \`dpkg -i\`, and **restart iDroid**
-          - **SHA-256**: \`${SHA256}\`
+          - **Install**: Add the source \`https://new.zyga.me/iauth/\` in Irisin or Sileo, install **iDroid Apple Auth**, and **restart iDroid**. Requires **ElleKit (>= 1.2)**.
+          - **Manual install**: Download the \`.deb\` for your package environment, open it in Irisin or Sileo, and **restart iDroid**
+
+          | Package environment | File | SHA-256 |
+          | --- | --- | --- |
+          | RootHide | \`${ROOTHIDE#out/}\` | \`${ROOTHIDE_SHA256}\` |
+          | Rootless | \`${ROOTLESS#out/}\` | \`${ROOTLESS_SHA256}\` |
           EOF
           )"
-            gh release create "$TAG" "$DEB" \
+            gh release create "$TAG" "$ROOTHIDE" "$ROOTLESS" \
               --target "${{ github.sha }}" \
               --title "$TAG" \
               --notes "$NOTES" \

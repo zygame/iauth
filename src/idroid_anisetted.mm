@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Out-of-tree local Anisette (GSA + Store AMD) / KBSYNC / SAP-200 Mescal daemon
-// for iDroid Sileo package. Links MIT-licensed apple-auth/apple-auth v0.1.3 +
+// for the iDroid package. Links MIT-licensed apple-auth/apple-auth v0.1.3 +
 // MbedTLS 3.6.2 and uses native NSURLSession for HTTPS transport to Apple.
+
+#include "daemon_setup.h"
 
 #import <CommonCrypto/CommonDigest.h>
 #import <Foundation/Foundation.h>
@@ -59,9 +61,6 @@ namespace {
 #endif
 
 constexpr uint16_t kDefaultPort = 6969;
-constexpr const char* kDefaultStateDir = "/var/jb/var/db/idroid-auth";
-constexpr const char* kLogPath = "/var/jb/tmp/anisetted.log";
-constexpr const char* kLogBackupPath = "/var/jb/tmp/anisetted.log.1";
 constexpr long kLogMaxBytes = 512 * 1024;
 constexpr const char* kProfileFilename = "adi.pb";
 constexpr int kIdentitySchemaVersion = 2;
@@ -93,6 +92,21 @@ constexpr const char* kDefaultRinfo = "17106176";
 
 constexpr size_t kMaxProvSlots = 8;
 
+const char* default_state_dir() {
+  static const char* const path = idroid_jbpath("/var/db/idroid-auth");
+  return path;
+}
+
+const char* log_path() {
+  static const char* const path = idroid_jbpath("/tmp/anisetted.log");
+  return path;
+}
+
+const char* log_backup_path() {
+  static const char* const path = idroid_jbpath("/tmp/anisetted.log.1");
+  return path;
+}
+
 std::mutex g_log_mu;
 FILE* g_log_fp = nullptr;
 bool g_log_stderr = false;
@@ -101,8 +115,8 @@ std::atomic<bool> g_stop{false};
 void log_open() {
   std::lock_guard<std::mutex> lk(g_log_mu);
   if (!g_log_fp) {
-    g_log_fp = fopen(kLogPath, "a");
-    if (g_log_fp) chmod(kLogPath, 0644);
+    g_log_fp = fopen(log_path(), "a");
+    if (g_log_fp) chmod(log_path(), 0644);
   }
 }
 
@@ -128,9 +142,9 @@ void logf(const char* fmt, ...) {
     long pos = ftell(g_log_fp);
     if (pos >= kLogMaxBytes) {
       fclose(g_log_fp);
-      rename(kLogPath, kLogBackupPath);
-      g_log_fp = fopen(kLogPath, "a");
-      if (g_log_fp) chmod(kLogPath, 0644);
+      rename(log_path(), log_backup_path());
+      g_log_fp = fopen(log_path(), "a");
+      if (g_log_fp) chmod(log_path(), 0644);
     }
   }
   if (g_log_fp) {
@@ -499,8 +513,6 @@ class AuthState {
   explicit AuthState(std::string dir) : state_dir_(std::move(dir)) {}
 
   bool init() {
-    mkdir("/var/jb/var", 0755);
-    mkdir("/var/jb/var/db", 0755);
     mkdir(state_dir_.c_str(), 0755);
     chmod(state_dir_.c_str(), 0755);
     std::lock_guard<std::mutex> lk(mu_);
@@ -2431,9 +2443,10 @@ int main(int argc, char** argv) {
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, on_sig);
     signal(SIGINT, on_sig);
+    idroid_daemon_setup("anisetted");
 
     uint16_t port = kDefaultPort;
-    std::string state_dir = kDefaultStateDir;
+    std::string state_dir = default_state_dir();
     bool test_once = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -2512,14 +2525,14 @@ int main(int argc, char** argv) {
     }
     logf("READY  listening on http://127.0.0.1:%u", port);
 
-    if (access("/var/jb/tmp/.run-auth-selftest", F_OK) == 0 &&
-        access("/var/jb/usr/libexec/idroid-auth-selftest", X_OK) == 0) {
+    static const char* const selftest = idroid_jbpath("/usr/libexec/idroid-auth-selftest");
+    if (access(idroid_jbpath("/tmp/.run-auth-selftest"), F_OK) == 0 && access(selftest, X_OK) == 0) {
       pthread_t st_th;
       if (pthread_create(&st_th, nullptr, [](void*) -> void* {
             sleep(12);
             pid_t pid = fork();
             if (pid == 0) {
-              execl("/var/jb/usr/libexec/idroid-auth-selftest", "idroid-auth-selftest", nullptr);
+              execl(selftest, "idroid-auth-selftest", nullptr);
               _exit(127);
             }
             return nullptr;

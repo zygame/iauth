@@ -1,18 +1,33 @@
 title: iAuth 排错：ICLOUD_UNSUPPORTED_DEVICE、登录转圈、App 不兼容
-description: iDroid 上使用 iAuth 的常见问题：装了没反应、ICLOUD_UNSUPPORTED_DEVICE、登录一直转圈、退出登录是灰色的、App 不兼容、与 ElleKit 冲突、Sileo 刷不出源。
+description: iDroid 上使用 iAuth 的常见问题：装了没反应、ICLOUD_UNSUPPORTED_DEVICE、登录一直转圈、退出登录是灰色的、App 不兼容、更新 iDroid 后失效、ElleKit 装不上、Irisin 刷不出源。
 heading: iAuth 常见问题
 nav: 排错
 lede: 按你看到的提示或现象查找。动手之前，先<a href="/zh/install/#update">更新 iAuth</a>，确认插件注入已打开，并完全重启 iDroid，多数问题这样就能解决。
-updated: 2026-12-26
+updated: 2026-12-28
 ---
 <section data-faq>
 <h2 id="no-effect">装了 iAuth 却没有任何变化</h2>
-<p>说明 iOS 没有加载它。在安卓这边的 iDroid 设置里进入<b>设备</b>，确认<b>Sileo 与 rootless 环境</b>和<b>启用插件注入</b>都已打开，然后点<b>关闭所有实例</b>，重新打开 iDroid。如果 iDroid 刚提示过安全模式，那次启动会停用插件，请再重启一次。</p>
+<p>说明 iOS 没有加载它。在安卓这边的 iDroid 设置里进入<b>设备</b>，在<b>软件包环境</b>一栏确认<b>引导环境</b>已安装、<b>启用插件注入</b>已打开；再到 Irisin 中确认装有 <b>ElleKit</b>。然后点<b>关闭所有实例</b>，重新打开 iDroid。如果 iDroid 刚提示过安全模式，那次启动会停用插件，请再重启一次。</p>
+</section>
+
+<section data-faq>
+<h2 id="after-update">更新 iDroid 后 iAuth 失效了</h2>
+<p>从 iDroid 0.13.0（以及测试版 0.12.0-408）起，iDroid 用 Irisin 和新的软件包环境取代了 Sileo，不再启动旧版环境里的任何东西，所以装在旧环境里的 iAuth 不会再生效。需要重新设置一次：</p>
+<ol class="steps">
+<li>在 iDroid 设置里进入<b>设备</b>，点<b>清理旧版 /var/jb 环境</b>。旧环境里的所有软件包、iAuth 的设备身份和已导入的授权都会被删除，请先准备好 <code>.fpauth</code> 或密钥文件，以便重新导入。</li>
+<li><a href="/zh/install/#switches">安装新的引导环境，再安装 iAuth。</a></li>
+<li>如果 iOS 显示仍在登录，但 iCloud 或 App Store 用不了，请退出登录后重新登录：iAuth 现在用的是新的设备身份。</li>
+</ol>
 </section>
 
 <section data-faq>
 <h2 id="unsupported-device">提示 ICLOUD_UNSUPPORTED_DEVICE</h2>
 <p>密码和验证码已经通过，但 iCloud 拒绝了这台虚拟设备。原因还没有完全查明。请先更新 iAuth 并重启 iDroid，然后<a href="/zh/sign-in/#reset">换一个设备身份重新开始</a>：有用户这样解决了，也有用户反馈无效。另有用户反映，已经在真 iPhone 上使用的 Apple 账户比新账户更容易成功。如果仍然出现，请把日志补充到 <a href="{{github}}/issues/1">issue #1</a>。</p>
+</section>
+
+<section data-faq>
+<h2 id="verification-failed">提示“验证失败：发生未知错误”</h2>
+<p>请改用 Apple 账户的<b>邮箱地址</b>而不是手机号作为用户名登录：即使 iAuth 一切正常，手机号路径也可能触发 Apple 返回 433 / -29004 导致验证失败。如果开了 VPN 或代理，请先关闭重试。如果换不同账号在这台 iDroid 上都报此错误，可能是当前虚拟序列号已被 Apple 限制：请在 iDroid 设置里重新随机一个序列号，然后<a href="/zh/sign-in/#reset">换一个设备身份重新开始</a>。</p>
 </section>
 
 <section data-faq>
@@ -51,30 +66,30 @@ updated: 2026-12-26
 </section>
 
 <section data-faq>
-<h2 id="ellekit">和 ElleKit 冲突，无法安装</h2>
-<p>两个软件包都含有 <code>/var/jb/usr/lib/TweakInject.dylib</code> 这个文件，所以包管理器会拒绝安装第二个。目前只能二选一：想用 iAuth，就要移除 ElleKit 和依赖它的插件。进展见 <a href="{{github}}/issues/11">issue #11</a>。</p>
+<h2 id="ellekit">ElleKit 装不上，提示“trying to overwrite TweakInject.dylib”</h2>
+<p>iAuth 0.6.0 及更早版本带有一个 ElleKit 里也有的文件。请先卸载旧的 iAuth，再安装当前版本。新版依赖 ElleKit，会一并安装，也能和其他插件共存。登录状态和已导入的授权都会保留。</p>
 </section>
 
 <section data-faq>
-<h2 id="sileo-source">Sileo 刷不出软件源，或者找不到软件包</h2>
-<p>确认地址是 <code>{{repo_url}}</code>，以 https 开头，然后在“软件源”页下拉刷新。还是找不到的话，重启 iDroid 再试，或者<a href="/zh/install/#manual">手动安装 .deb 文件</a>。也有其他用户遇到过，见 <a href="{{github}}/issues/7">issue #7</a>。</p>
+<h2 id="source">Irisin 刷不出源、下载报错或提示缺少 ElleKit</h2>
+<p>确认地址是 <code>{{repo_url}}</code>，以 https 开头，然后刷新软件源。Irisin 只显示适合当前环境的软件包，所以在 RootHide 环境中看不到 iAuth 0.6.0 及更早版本。如果队列报<b>无法解码原始数据</b>，请先刷新 <code>{{repo_url}}</code>，并在 Irisin 设置里清除下载缓存后重试。手动安装 <code>.deb</code> 时若提示缺少 ElleKit，请在 Irisin 中添加对应软件源（RootHide 添加 <code>https://apt.owngoal.dev</code>，Rootless 添加 <code>https://ellekit.space</code>）。还是找不到的话，重启 iDroid 再试，或者<a href="/zh/install/#manual">手动安装 .deb 文件</a>，见 <a href="{{github}}/issues/7">issue #7</a>。</p>
 </section>
 
 <section data-faq>
 <h2 id="superuser">dpkg 提示“requested operation requires superuser privilege”</h2>
-<p>运行 <code>dpkg</code> 时没有 root 权限。请改用 Sileo 打开 <code>.deb</code> 文件，Sileo 有权限安装软件包。</p>
+<p>运行 <code>dpkg</code> 时没有 root 权限。请改用 Irisin 打开 <code>.deb</code> 文件，Irisin 有权限安装软件包。</p>
 </section>
 
 <h2 id="logs">导出日志并反馈问题</h2>
 <p>请在出问题后立刻导出，不要先重新打开 iDroid：每次启动都会覆盖大部分日志。</p>
 <ol class="steps">
 <li>在 iDroid 设置里进入<b>反馈与诊断</b>，点<b>分享日志</b>。<a href="https://idroid.run/zh/docs/logs/">日志里有什么</a></li>
-<li>方便的话，再附上 iOS 里 iAuth 自己的日志。其中没有邮箱、密码或令牌：
+<li>方便的话，再附上 iOS 里 iAuth 自己的日志。在终端里，RootHide 环境的日志在 <code>/tmp</code>，Rootless 环境的在 <code>/var/jb/tmp</code>。其中没有邮箱、密码或令牌：
 <ul>
-<li><code>/var/jb/tmp/anisetted.log</code>：Apple 账户和 App Store 登录</li>
-<li><code>/var/jb/tmp/nacd.log</code>：iCloud 登录</li>
-<li><code>/var/jb/tmp/fairplayd.log</code>：加密 App</li>
-<li><code>/var/jb/tmp/auth-compat.log</code>：iAuth 在 iOS 内部做的改动</li>
+<li><code>anisetted.log</code>：Apple 账户和 App Store 登录</li>
+<li><code>nacd.log</code>：iCloud 登录</li>
+<li><code>fairplayd.log</code>：加密 App</li>
+<li><code>auth-compat.log</code>：iAuth 在 iOS 内部做的改动</li>
 </ul></li>
-<li>先<a href="{{github}}/issues">搜索已有的反馈</a>，有相同的就在下面补充，没有再新建。请写明手机型号、iDroid 版本、iAuth 版本和操作步骤。反馈内容是公开的，发截图前请检查有没有个人信息。</li>
+<li>先<a href="{{github}}/issues">搜索已有的反馈</a>，有相同的就在下面补充，没有再新建。请写明手机型号、iDroid 版本、iAuth 版本、引导环境是 RootHide 还是 Rootless，以及操作步骤。反馈内容是公开的，发截图前请检查有没有个人信息。</li>
 </ol>

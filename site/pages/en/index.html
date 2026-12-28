@@ -1,27 +1,27 @@
 title: iAuth: Apple Account, iCloud and App Store for iDroid
-description: Free Sileo source for iDroid. Add https://new.zyga.me/iauth/ to sign in to your Apple Account and iCloud and download from the App Store on Android, without a Mac.
+description: Free Irisin source for iDroid. Add https://new.zyga.me/iauth/ to sign in to your Apple Account and iCloud and download from the App Store on Android, without a Mac.
 heading: iAuth: Apple Account, iCloud and App Store for iDroid
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 <section class="hero">
 <div class="wrap">
 <div>
 <h1>Apple Account, iCloud and the App Store, on iDroid</h1>
-<p class="lede"><strong>iAuth</strong> (listed in Sileo as <strong>iDroid Apple Auth</strong>) is a free, open-source package for <a href="https://idroid.run/">iDroid</a>, the app that runs iOS on Android phones. It lets you sign in to your Apple Account and iCloud, with two-factor authentication, and download from the App Store. Everything runs on the phone; you don't need a Mac.</p>
+<p class="lede"><strong>iAuth</strong> (listed in Irisin as <strong>iDroid Apple Auth</strong>) is a free, open-source package for <a href="https://idroid.run/">iDroid</a>, the app that runs iOS on Android phones. It lets you sign in to your Apple Account and iCloud, with two-factor authentication, and download from the App Store. Everything runs on the phone; you don't need a Mac.</p>
 <div class="actions">
-<a class="btn main sileo" href="sileo://source/{{repo_url}}">Add to Sileo</a>
+<a class="btn main add" href="irisin://repository/add?url={{repo_url}}">Add to Irisin</a>
 <button class="btn copy" type="button" data-copy="{{repo_url}}" hidden>Copy source address</button>
 </div>
-<p class="address">Source address: <code>{{repo_url}}</code><br>“Add to Sileo” works in Safari inside iDroid. From anywhere else, copy the address and add it in Sileo.</p>
+<p class="address">Source address: <code>{{repo_url}}</code><br>“Add to Irisin” works in Safari inside iDroid. From anywhere else, copy the address and add it in Irisin.</p>
 <ul class="facts"><li>Version {{version}}</li><li>For iOS 27.2.1 on iDroid</li><li>Open source, GPL-3.0</li></ul>
 </div>
 <figure class="mock">
-<div class="screen" role="img" aria-label="Drawing of iDroid's Settings, Device page, with two switches turned on: Sileo and rootless bootstrap, and Enable tweak injection">
-<p class="bar"><b>Device</b>iDroid settings</p>
-<div class="row"><span><b>Sileo and rootless bootstrap</b>Download and install Procursus CLI tools, dpkg/apt, and Sileo</span><i></i></div>
-<div class="row"><span><b>Enable tweak injection</b>Load installed tweaks on next boot</span><i></i></div>
+<div class="screen" role="img" aria-label="Drawing of iDroid's Settings, Device page, section Package environment: the bootstrap is installed as RootHide, and Enable tweak injection is turned on">
+<p class="bar"><b>Device</b>iDroid settings, Package environment</p>
+<div class="row"><span><b>Bootstrap</b>RootHide</span></div>
+<div class="row"><span><b>Enable tweak injection</b>Load installed tweaks into SpringBoard, guest apps and the system daemons they name on next boot</span><i></i></div>
 </div>
-<figcaption><b>Turn on both switches first.</b> They are off by default. With only the first one on, iAuth installs but has no effect. <a href="/install/#switches">Where to find them</a></figcaption>
+<figcaption><b>Set up both first.</b> The bootstrap brings Irisin, the package manager. Without tweak injection, iAuth installs but has no effect. <a href="/install/#switches">Where to find them</a></figcaption>
 </figure>
 </div>
 </section>
@@ -30,7 +30,7 @@ updated: 2026-12-27
 <div class="wrap">
 <h2 id="setup">Set it up in four steps</h2>
 <ol class="path">
-<li><h3><a href="/install/">Install iAuth from Sileo</a></h3><p>Turn on Sileo and tweak injection in iDroid's settings, add the source, install the package and restart iDroid.</p></li>
+<li><h3><a href="/install/">Install iAuth from Irisin</a></h3><p>Install the bootstrap and turn on tweak injection in iDroid's settings, add the source, install the package and restart iDroid.</p></li>
 <li><h3><a href="/sign-in/">Sign in to your Apple Account</a></h3><p>Use iOS Settings and your two-factor code, as on an iPhone. The first iCloud sign-in downloads about 55 MB from Apple once.</p></li>
 <li><h3><a href="/app-store/">Download from the App Store</a></h3><p>Search, tap Get and enter your password. iPhone-only apps that refuse to run on a Mac are handled automatically.</p></li>
 <li><h3><a href="/encrypted-apps/">Open encrypted apps</a> (optional)</h3><p>App Store apps are encrypted for your account. To open them, import an authorization that you export once from your own Apple silicon Mac or jailbroken iPhone.</p></li>
@@ -41,7 +41,7 @@ updated: 2026-12-27
 <section class="band">
 <div class="wrap">
 <h2 id="status">What works today</h2>
-<p class="intro">Status of version {{version}}. The working items were tested on a Xiaomi 17 running iOS 27.2.1 in iDroid.</p>
+<p class="intro">Status of version {{version}}. The working items were tested with version 0.6.0 on a Xiaomi 17 running iOS 27.2.1 in iDroid.</p>
 <div class="scroll">
 <table class="stack">
 <thead><tr><th scope="col">Feature</th><th scope="col">Status</th><th scope="col">Good to know</th></tr></thead>
@@ -69,25 +69,25 @@ updated: 2026-12-27
 <details data-faq id="password"><summary>Where does my Apple Account password go?</summary><div><p>To Apple. iAuth has no server of its own: its background services accept connections only from the same phone (127.0.0.1) and talk to Apple directly. Its logs never contain your email address, password, cookies or sign-in tokens, and the <a href="{{github}}">source code</a> is public.</p></div></details>
 <details data-faq id="official"><summary>Is this made or approved by Apple?</summary><div><p>No. iAuth is an independent open-source project, and Apple can change its services at any time. Use it at your own risk.</p></div></details>
 <details data-faq id="apple-binaries"><summary>Does the package contain Apple software?</summary><div><p>No. One component that iCloud sign-in needs is downloaded from Apple's own servers to your phone and checked against a known SHA-256 value.</p></div></details>
-<details data-faq id="which-idroid"><summary>Which iDroid version and system do I need?</summary><div><p>The iPhone system with iOS 27.2.1. iDroid offers Sileo only there, not in iPadOS, macOS, watchOS or tvOS. Use an iDroid build newer than 0.12.0: that release lacks three fixes that Apple Account sign-in and sign-out rely on. They are in the beta builds published since 24 December 2026.</p></div></details>
+<details data-faq id="which-idroid"><summary>Which iDroid version and system do I need?</summary><div><p>The iPhone system with iOS 27.2.1. iAuth does not support iPadOS, macOS, watchOS or tvOS. Use iDroid 0.13.0 or later (or beta 0.12.0-408+), which has the package environment with Irisin that these guides describe and the fixes that signing in and out rely on. <a href="/install/#before">How to get it</a></p></div></details>
 </div>
 </section>
 
 <section class="band">
 <div class="wrap">
-<h2 id="fork">O3 / iPhone Duo fork (0.6.0-duo1)</h2>
-<p class="intro">This source publishes the <a href="{{github}}">zygame/iauth</a> fork of iAuth: it merges upstream <code>tiann/iauth v0.6.0</code> and adds O3 1513 / iPhone Duo (<code>iPhone19,4</code> / <code>24B91034</code>) deployment support through <code>scripts/deploy.py</code> (for example <code>./deploy.sh --app o3 --guest duo --check</code> and <code>./deploy.sh --app o3 --guest duo</code>). Upstream guides and release notes remain the reference for features; see the <a href="{{github}}#o3--iphone-duo--fork-changes-060-duo1">fork README</a> for the full change list and current verification status.</p>
+<h2 id="fork">O3 / iPhone Duo fork (0.7.0-duo1)</h2>
+<p class="intro">This source publishes the <a href="{{github}}">zygame/iauth</a> fork of iAuth: it merges upstream <code>tiann/iauth v0.7.0</code> (RootHide &amp; rootless, requires <code>ellekit (&gt;= 1.2)</code>) and adds O3 1513 / iPhone Duo (<code>iPhone19,4</code> / <code>24B91034</code>) deployment support through <code>scripts/deploy.py</code> (for example <code>./deploy.sh --app o3 --guest duo --check</code> and <code>./deploy.sh --app o3 --guest duo</code>). Upstream guides and release notes remain the reference for features; see the <a href="{{github}}#o3--iphone-duo--fork-changes-070-duo1">fork README</a> for the full change list and current verification status.</p>
 </div>
 </section>
 
 <section class="band">
 <div class="wrap">
 <h2 id="download">Download the package directly</h2>
-<p class="intro">Sileo is the easier way and also brings updates. If the source does not load, <a href="/install/#manual">install the file by hand</a>.</p>
+<p class="intro">Irisin is the easier way and also brings updates. If the source does not load, <a href="/install/#manual">install the file by hand</a>.</p>
 <dl class="file">
-<dt>File</dt><dd><a href="{{deb_url}}">dev.idroid.ext.appleauth {{version}}</a> {{deb_size}}</dd>
+<dt>For RootHide</dt><dd><a href="{{roothide_url}}">iphoneos-arm64e {{version}}</a> {{roothide_size}}<br>SHA-256 <code>{{roothide_sha256}}</code></dd>
+<dt>For Rootless</dt><dd><a href="{{rootless_url}}">iphoneos-arm64 {{version}}</a> {{rootless_size}}<br>SHA-256 <code>{{rootless_sha256}}</code></dd>
 <dt>Package</dt><dd><code>dev.idroid.ext.appleauth</code></dd>
-<dt>SHA-256</dt><dd><code>{{deb_sha256}}</code></dd>
 </dl>
 <p><a href="{{github}}/releases">All versions and release notes</a></p>
 </div>

@@ -5,6 +5,9 @@
 // tweak for iDroid. Talks to local idroid-anisetted (127.0.0.1:6969) over plain
 // POSIX sockets so NSURLSession hooks never re-enter.
 
+#include "function_hooks.h"
+#include "jbroot.h"
+
 #import <CommonCrypto/CommonDigest.h>
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
@@ -59,11 +62,7 @@ namespace {
 constexpr uint16_t kDaemonPort = 6969;
 constexpr uint16_t kNacRelayPort = 19836;
 constexpr uint16_t kFairplayPort = 6968;
-constexpr const char* kLogPath = "/var/jb/tmp/auth-compat.log";
-constexpr const char* kLogBackupPath = "/var/jb/tmp/auth-compat.log.1";
 constexpr off_t kLogMaxBytes = 512 * 1024;
-constexpr const char* kStorefrontFile = "/var/jb/var/db/idroid-auth/storefront.txt";
-constexpr const char* kAuthNativeModeFile = "/var/jb/var/db/idroid-auth/auth_native_mode.txt";
 constexpr const char* kDefaultStorefront = "143465-19,29";  // CN App Store fallback when unsigned-in
 
 static const char* const kAbsintheRequestsJSON =
@@ -108,6 +107,16 @@ NSString* g_cached_md_lu = nil;
 NSString* g_cached_serial_no = nil;
 int64_t g_gsa_cache_ts_ms = 0;
 
+const char* log_path() {
+  static const char* const path = idroid_jbpath("/tmp/auth-compat.log");
+  return path;
+}
+
+const char* log_backup_path() {
+  static const char* const path = idroid_jbpath("/tmp/auth-compat.log.1");
+  return path;
+}
+
 int64_t monotonic_ms() {
   struct timespec ts{};
   if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return static_cast<int64_t>(time(nullptr)) * 1000LL;
@@ -131,13 +140,13 @@ void logf(const char* fmt, ...) {
                    tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec,
                    static_cast<int>(tv.tv_usec / 1000), g_proc, getpid(), msg);
   if (n <= 0) return;
-  int fd = open(kLogPath, O_WRONLY | O_CREAT | O_APPEND, 0666);
+  int fd = open(log_path(), O_WRONLY | O_CREAT | O_APPEND, 0666);
   if (fd >= 0) {
     struct stat st{};
     if (fstat(fd, &st) == 0 && st.st_size >= kLogMaxBytes) {
       close(fd);
-      rename(kLogPath, kLogBackupPath);
-      fd = open(kLogPath, O_WRONLY | O_CREAT | O_APPEND, 0666);
+      rename(log_path(), log_backup_path());
+      fd = open(log_path(), O_WRONLY | O_CREAT | O_APPEND, 0666);
     }
     if (fd >= 0) {
       fchmod(fd, 0666);
@@ -2143,7 +2152,8 @@ enum class AuthNativeMode { kOff = 0, kFast = 1, kItunesUa = 2, kMacFast = 3 };
 
 static AuthNativeMode read_auth_native_mode() {
   char buf[32] = "";
-  int fd = open(kAuthNativeModeFile, O_RDONLY);
+  static const char* const path = idroid_jbpath("/var/db/idroid-auth/auth_native_mode.txt");
+  int fd = open(path, O_RDONLY);
   if (fd < 0) return AuthNativeMode::kMacFast;  // default: /auth/v1/native/fast + macOS dt:1 UA (matches SAP-200)
   ssize_t n = read(fd, buf, sizeof(buf) - 1);
   close(fd);
@@ -3812,6 +3822,11 @@ static bool dd_fetch_plaintext_ipa(uint64_t itemId, uint64_t evid, uint64_t dsid
   return false;
 }
 
+static std::string dd_sinf_path(uint64_t itemId) {
+  static const char* const dir = idroid_jbpath("/tmp");
+  return std::string(dir) + "/idroid_sinf_" + std::to_string(itemId) + ".bin";
+}
+
 static void dd_cache_sinf(uint64_t itemId, NSString* bid, NSData* sinf) {
   if (!sinf.length) return;
   pthread_mutex_lock(&g_dd_mu);
@@ -3821,9 +3836,7 @@ static void dd_cache_sinf(uint64_t itemId, NSString* bid, NSData* sinf) {
   if (bid.length > 0) g_dd_sinf_by_bundle[bid] = [sinf copy];
   pthread_mutex_unlock(&g_dd_mu);
   if (itemId > 0) {
-    char p[128];
-    snprintf(p, sizeof(p), "/var/jb/tmp/idroid_sinf_%llu.bin", static_cast<unsigned long long>(itemId));
-    int fd = open(p, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    int fd = open(dd_sinf_path(itemId).c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd >= 0) { (void)write(fd, sinf.bytes, sinf.length); close(fd); }
   }
 }
@@ -3835,9 +3848,7 @@ static NSData* dd_load_sinf(uint64_t itemId, NSString* bid) {
   pthread_mutex_unlock(&g_dd_mu);
   if (found.length > 0) return found;
   if (itemId > 0) {
-    char p[128];
-    snprintf(p, sizeof(p), "/var/jb/tmp/idroid_sinf_%llu.bin", static_cast<unsigned long long>(itemId));
-    NSData* d = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:p]];
+    NSData* d = [NSData dataWithContentsOfFile:@(dd_sinf_path(itemId).c_str())];
     if (d.length > 0) return d;
   }
   return nil;
@@ -5118,7 +5129,7 @@ static NSString* get_cached_store_guid() {
     }
   }
   if (!found) {
-    NSData* d = [NSData dataWithContentsOfFile:@"/var/jb/var/db/idroid-auth/identity.json"];
+    NSData* d = [NSData dataWithContentsOfFile:@(idroid_jbpath("/var/db/idroid-auth/identity.json"))];
     if (d.length > 0) {
       id obj = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
       if ([obj isKindOfClass:[NSDictionary class]]) {
@@ -6008,7 +6019,7 @@ static void on_image_added(const struct mach_header*, intptr_t) {
 
 void load_storefront() {
   char buf[64] = "";
-  int fd = open(kStorefrontFile, O_RDONLY);
+  int fd = open(idroid_jbpath("/var/db/idroid-auth/storefront.txt"), O_RDONLY);
   if (fd >= 0) {
     ssize_t n = read(fd, buf, sizeof(buf) - 1);
     close(fd);
@@ -6071,6 +6082,13 @@ static void auth_compat_init(void) {
   logf("v%s loaded in pid=%d uid=%u (auth=%d store=%d akd=%d sf=%s)",
        IDROID_PKG_VERSION, getpid(), getuid(), g_is_auth_proc, g_is_store_proc, g_is_akd,
        g_storefront ? g_storefront.UTF8String : "none");
+
+  const int function_hooks = install_function_hooks(g_proc);
+  if (function_hooks != 0) {
+    logf(function_hooks > 0 ? "HOOK   %d C function(s) hooked"
+                            : "HOOK   MSHookFunction not found, C functions not hooked (%d)",
+         function_hooks);
+  }
 
   install_all_hooks();
   if (!g_is_mad) {

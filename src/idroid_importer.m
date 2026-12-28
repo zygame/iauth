@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // iAuth authorization importer: a small standalone UIKit app in
-// /var/jb/Applications.  It lets the user pick a FairPlay authorization file
+// the bootstrap's /Applications.  It lets the user pick a FairPlay authorization file
 // (.fpauth or 16-byte credential) via an in-process file browser (or "Open in
 // iAuth" from Files) and POSTs the bytes to the idroid-fairplayd loopback API
 // (127.0.0.1:6968); the root daemon owns the private key files and the actual
@@ -14,6 +14,7 @@
 #import <fcntl.h>
 #import <sys/stat.h>
 #import <unistd.h>
+#import "jbroot.h"
 
 static NSString *const kIDroidFairPlayService = @"http://127.0.0.1:6968";
 static const NSUInteger kIDroidMaxImportBytes = 16u * 1024u * 1024u;
@@ -25,6 +26,16 @@ typedef NS_ENUM(NSInteger, IDroidAuthFileHint) {
   IDroidAuthFileHintMacFPAuth = 1,
   IDroidAuthFileHintPhoneCredential = 2,
 };
+
+// The bootstrap's temporary directory: /var/jb/tmp, or the one in RootHide's root.
+static NSString *IDroidBootstrapTmp(void) {
+  static NSString *path = nil;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    path = @(idroid_jbpath("/tmp"));
+  });
+  return path;
+}
 
 static UILabel *IDroidMakeLabel(NSString *text, UIFont *font, UIColor *color) {
   UILabel *label = [[UILabel alloc] init];
@@ -216,7 +227,8 @@ static NSArray<IDroidBrowseLocation *> *IDroidDiscoverLocations(void) {
               @"arrow.left.arrow.right.square", NO, NO);
   addLocation(@"下载", @"/var/mobile/Downloads", @"/private/var/mobile/Downloads", @"arrow.down.circle", NO, NO);
   addLocation(@"个人文稿", @"/var/mobile/Documents", @"/private/var/mobile/Documents", @"doc.on.doc", NO, NO);
-  addLocation(@"临时目录 (/var/jb/tmp)", @"/var/jb/tmp", @"/var/jb/tmp", @"terminal", NO, YES);
+  NSString *jbTmp = IDroidBootstrapTmp();
+  addLocation(@"越狱环境临时目录", jbTmp, jbTmp, @"terminal", NO, YES);
   addLocation(@"系统临时目录 (/tmp)", @"/private/tmp", @"/private/tmp", @"folder", NO, YES);
 
   return locations;
@@ -617,7 +629,7 @@ typedef void (^IDroidFilePickHandler)(NSURL *url);
   }
 
   cell.textLabel.text = @"手动输入文件路径…";
-  cell.detailTextLabel.text = @"例如 /var/jb/tmp/authorization.fpauth";
+  cell.detailTextLabel.text = @"例如 /var/mobile/Downloads/authorization.fpauth";
   cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
   cell.imageView.image = [UIImage systemImageNamed:@"pencil.and.ellipsis.rectangle"];
   cell.imageView.tintColor = [UIColor systemBlueColor];
@@ -658,7 +670,7 @@ typedef void (^IDroidFilePickHandler)(NSURL *url);
                                           message:@"请输入本机 .fpauth 或 16 字节密钥文件的绝对路径。"
                                    preferredStyle:UIAlertControllerStyleAlert];
   [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-    textField.placeholder = @"/var/jb/tmp/authorization.fpauth";
+    textField.placeholder = @"/var/mobile/Downloads/authorization.fpauth";
     textField.autocorrectionType = UITextAutocorrectionTypeNo;
     textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
     textField.clearButtonMode = UITextFieldViewModeWhileEditing;

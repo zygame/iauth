@@ -66,7 +66,7 @@
     bind(button, pre.textContent.trim());
   });
 
-  // sileo:// opens only where Sileo is installed: inside iDroid (or a jailbroken
+  // irisin:// opens only where Irisin is installed: inside iDroid (or a jailbroken
   // device). Elsewhere copying the address is the useful action.
   if (!/iPhone|iPad|iPod/.test(navigator.userAgent)) {
     document.documentElement.classList.add("outside");

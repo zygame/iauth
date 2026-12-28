@@ -1,4 +1,4 @@
-name: Publish Sileo Repository
+name: Publish APT Repository
 
 on:
   release:
@@ -14,13 +14,13 @@ on:
   workflow_call:
     inputs:
       include_prereleases:
-        description: "Include prerelease .deb assets in the Sileo repository"
+        description: "Include prerelease .deb assets in the repository"
         type: boolean
         default: false
   workflow_dispatch:
     inputs:
       include_prereleases:
-        description: "Include prerelease .deb assets in the Sileo repository"
+        description: "Include prerelease .deb assets in the repository"
         type: boolean
         default: false
 
@@ -52,7 +52,7 @@ jobs:
         run: |
           mkdir -p downloaded_debs
           python3 - <<'PY'
-          import json, os, urllib.request
+          import hashlib, json, os, re, urllib.parse, urllib.request
           from pathlib import Path
 
           repo = os.environ["GITHUB_REPOSITORY"]
@@ -68,6 +68,7 @@ jobs:
 
           page = 1
           count = 0
+          deb_urls = {}
           while True:
               url = f"https://api.github.com/repos/{repo}/releases?per_page=100&page={page}"
               req = urllib.request.Request(url, headers=headers)
@@ -96,12 +97,63 @@ jobs:
                       )
                       with urllib.request.urlopen(dl_req) as r, open(dst, "wb") as f:
                           f.write(r.read())
+                      deb_urls[name] = dl_url
                       count += 1
               page += 1
-          print(f"Downloaded {count} .deb asset(s).")
+
+          # Index official upstream ElleKit packages (external URLs only; never hosted on Pages)
+          # so users who add only https://iauth.cc/ in Irisin can satisfy `Depends: ellekit (>= 1.2)`.
+          def ver_key(ver: str):
+              return tuple((0, int(p)) if p.isdigit() else (1, p) for p in re.split(r"(\d+)", ver) if p)
+
+          def fetch_upstream_ellekit(repo_base: str, want_arch: str) -> None:
+              index_url = repo_base.rstrip("/") + "/Packages"
+              req = urllib.request.Request(index_url, headers={"User-Agent": headers["User-Agent"]})
+              text = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
+              candidates = []
+              for block in text.strip().split("\n\n"):
+                  fields = {}
+                  for line in block.splitlines():
+                      if ": " in line:
+                          k, v = line.split(": ", 1)
+                          fields[k.strip().lower()] = v.strip()
+                  if fields.get("package") == "ellekit" and fields.get("architecture") == want_arch:
+                      candidates.append(fields)
+              if not candidates:
+                  raise RuntimeError(f"no ellekit ({want_arch}) found in {index_url}")
+              latest = max(candidates, key=lambda f: ver_key(f.get("version", "")))
+              filename = latest["filename"]
+              dl_url = filename if filename.startswith(("http://", "https://")) else urllib.parse.urljoin(
+                  repo_base.rstrip("/") + "/", filename
+              )
+              name = Path(urllib.parse.urlparse(dl_url).path).name
+              dst = out_dir / name
+              print(f"Downloading upstream {name} ({latest.get('version')}, {want_arch}) from {dl_url}...")
+              dl_req = urllib.request.Request(dl_url, headers={"User-Agent": headers["User-Agent"]})
+              data = urllib.request.urlopen(dl_req, timeout=60).read()
+              expected_sha256 = latest.get("sha256", "").lower()
+              if expected_sha256:
+                  got_sha256 = hashlib.sha256(data).hexdigest()
+                  if got_sha256 != expected_sha256:
+                      raise RuntimeError(
+                          f"SHA256 mismatch for {name}: expected {expected_sha256}, got {got_sha256}"
+                      )
+              dst.write_bytes(data)
+              deb_urls[name] = dl_url
+
+          for upstream_repo, arch in (
+              ("https://apt.owngoal.dev", "iphoneos-arm64e"),
+              ("https://ellekit.space", "iphoneos-arm64"),
+          ):
+              fetch_upstream_ellekit(upstream_repo, arch)
+
+          Path("deb-urls.json").write_text(
+              json.dumps(deb_urls, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          print(f"Downloaded {count} release .deb asset(s) + 2 upstream ElleKit package(s).")
           PY
 
-      - name: Build Sileo APT repository
+      - name: Build APT repository
         run: |
           BASE_URL="${{ steps.pages.outputs.base_url }}"
           BASE_URL="${BASE_URL%/}"
@@ -111,11 +163,13 @@ jobs:
           fi
           python3 scripts/build_sileo_repo.py \
             --debs-dir downloaded_debs \
+            --deb-urls deb-urls.json \
             --out-dir _site \
             --static-dir repo \
             --site-dir site \
             --base-url "$BASE_URL"
-          ls -la _site _site/debs
+          ls -la _site
+          grep -E "^Filename:" _site/Packages || true
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -39,7 +39,7 @@ def make_runner(app):
     uid = uid_probe.stdout.decode().strip()
     if uid_probe.returncode != 0 or not uid.isdigit():
         raise SystemExit(
-            f"Cannot access {app} via run-as or su. Use Sileo inside the selected guest for non-rooted release APKs."
+            f"Cannot access {app} via run-as or su. Use Sileo/Irisin inside the selected guest for non-rooted release APKs."
         )
 
     def run_su(*cmd, **kwargs):
@@ -48,11 +48,38 @@ def make_runner(app):
     return run_su
 
 
+def detect_bootstrap(run, root):
+    try:
+        raw = run("sh", "-ec", r'''
+            root=$1
+            if grep -q '/\.jbroot-' "$root/private/var/db/idroid/bootstrap.plist" 2>/dev/null; then
+                for d in "$root"/private/var/containers/Bundle/Application/.jbroot-*; do
+                    [ -d "$d" ] || continue
+                    jbroot="/${d#$root/}"
+                    printf 'roothide\t%s\t%s\tiphoneos-arm64e\t\n' "$jbroot" "$d"
+                    exit 0
+                done
+            fi
+            if [ -d "$root/private/var/jb/usr" ] || [ -f "$root/private/var/jb/Library/dpkg/status" ]; then
+                printf 'rootless\t/var/jb\t%s/private/var/jb\tiphoneos-arm64\t/var/jb\n' "$root"
+                exit 0
+            fi
+            exit 1
+        ''', "detect", root)
+    except subprocess.CalledProcessError:
+        raise SystemExit(
+            f"No bootstrap in {root}; complete Sileo/Irisin setup in this guest first."
+        ) from None
+    parts = raw.decode().rstrip("\r\n").split("\t")
+    if len(parts) != 5:
+        raise SystemExit(f"Unexpected bootstrap detection output for {root}: {raw!r}")
+    return tuple(parts)
+
+
 def deploy(args):
     app = APPS[args.app]
     model, build, home = GUESTS[args.guest]
     root = home + "/root"
-    jb = root + "/private/var/jb"
 
     run = make_runner(app)
 
@@ -78,6 +105,8 @@ def deploy(args):
         if not {"sileo_enabled_" + model, "tweaks_enabled_" + model} <= enabled:
             raise SystemExit(f"Enable both Sileo and Tweaks for {model} in O3 first.")
 
+    mode, jbroot, android_jb, arch, prefix = detect_bootstrap(run, root)
+
     paths = shell("pm", "path", app).decode().splitlines()
     base = next((p[8:] for p in paths if p.startswith("package:/") and p.endswith("/base.apk")), None)
     if not base:
@@ -85,20 +114,20 @@ def deploy(args):
     kernel = str(Path(base).parent / "lib/arm64/libikernel.so")
     run("sh", "-ec", '''
         test -x "$1" || { echo "Missing arm64 libikernel.so" >&2; exit 1; }
-        if [ -e "$2/.sileo-installing" ] || [ ! -f "$3/Library/dpkg/status" ] ||
-           [ ! -x "$3/usr/bin/dpkg" ]; then
-            echo "Complete Sileo setup in this guest first" >&2
+        if { [ "$4" = "rootless" ] && [ -e "$2/.sileo-installing" ]; } ||
+           [ ! -f "$3/Library/dpkg/status" ] || [ ! -x "$3/usr/bin/dpkg" ]; then
+            echo "Complete Sileo/Irisin setup in this guest first" >&2
             exit 1
         fi
-    ''', "check", kernel, home, jb)
-    print(f"Target: {app} / {model} / {build} / {root}", flush=True)
+    ''', "check", kernel, home, android_jb, mode)
+    print(f"Target: {app} / {model} / {build} / {root} ({arch})", flush=True)
     if args.check:
         return
 
     control = dict(line.split(": ", 1) for line in (ROOT / "DEBIAN/control").read_text().splitlines()
                    if ": " in line and not line.startswith(" "))
     package, version = control["Package"], control["Version"]
-    deb = ROOT / "out" / f"{package}_{version}_{control['Architecture']}.deb"
+    deb = ROOT / "out" / f"{package}_{version}_{arch}.deb"
     if not deb.is_file():
         raise SystemExit(f"Missing {deb}. Run ./build.sh or use --build.")
 
@@ -122,22 +151,36 @@ def deploy(args):
         except subprocess.CalledProcessError:
             pass
         result = run("sh", "-ec", '''
-            kernel=$1 home=$2 jb=$3 package=$4
-            mkdir -p "$home/dev/dpkg" "$jb/tmp"
-            stage=$(mktemp -d "$jb/tmp/iauth.XXXXXXXX")
+            kernel=$1 home=$2 jbroot=$3 android_jb=$4 prefix=$5 package=$6
+            mkdir -p "$home/dev/dpkg"
+            [ -d "$android_jb/tmp" ] || { mkdir -p "$android_jb/tmp"; chmod 1777 "$android_jb/tmp"; }
+            stage=$(mktemp -d "$android_jb/tmp/iauth.XXXXXXXX")
             trap 'rm -f "$stage/pkg.deb"; rmdir "$stage"' EXIT
             cat > "$stage/pkg.deb"
+            # The switch was --sileo up to iDroid 0.12.0; an unknown one makes ikernel exit.
+            packages=--packages
+            grep -q -e --packages "$kernel" || packages=--sileo
             guest_dpkg() {
                 "$kernel" --root "$home/root" --scratch "$home/dev/dpkg" \\
-                    --panel-port 0 --sileo /var/jb/usr/bin/dpkg "$@"
+                    --panel-port 0 "$packages" "$jbroot/usr/bin/dpkg" "$@"
             }
-            guest_dpkg --no-triggers -i "/var/jb/tmp/${stage##*/}/pkg.deb" >&2
+            if ! guest_dpkg -s ellekit 2>/dev/null | grep -q '^Status: install ok installed'; then
+                echo "error: ElleKit is not installed; install it in Sileo/Irisin first" >&2
+                exit 1
+            fi
+            guest_dpkg --no-triggers -i "$prefix/tmp/${stage##*/}/pkg.deb" >&2
             guest_dpkg -s "$package"
-        ''', "install", kernel, home, jb, package, stdin=data)
+        ''', "install", kernel, home, jbroot, android_jb, prefix, package, stdin=data)
     fields = set(result.decode().splitlines())
-    if not {f"Package: {package}", "Status: install ok installed", f"Version: {version}"} <= fields:
-        raise SystemExit("Guest dpkg did not confirm the expected package, status and version")
-    print(f"Installed {package} {version}")
+    expected = {
+        f"Package: {package}",
+        "Status: install ok installed",
+        f"Version: {version}",
+        f"Architecture: {arch}",
+    }
+    if not expected <= fields:
+        raise SystemExit("Guest dpkg did not confirm the expected package, status, version and architecture")
+    print(f"Installed {package} {version} ({arch})")
     if not args.no_launch:
         shell("am", "start", "-n", app + "/dev.idroid.panel.MainActivity")
 
