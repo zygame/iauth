@@ -83,7 +83,7 @@ Building `.deb` packages and publishing GitHub Releases are automated via GitHub
   - Downloads `.deb` release assets (and indexes upstream ElleKit external URLs), runs `scripts/build_sileo_repo.py` to generate `Packages`, `Packages.{gz,bz2,xz}`, `Release`, and native depictions (`repo/depiction/*.json`), and renders the website from `site/`.
 
 Typical release flow for this fork:
-1. Bump `Version:` in `DEBIAN/control`, commit, and push to `feat/o3-iphone-duo`.
+1. Bump `Version:` in `DEBIAN/control`, commit, and push to `main`.
 2. Tag and push: `git tag v<Version> && git push origin v<Version>` (or trigger **Build & Release** manually in GitHub Actions).
 3. Publish only the adapted Xcode-built `.deb` package(s) to `https://new.zyga.me/iauth/` via `scripts/build_sileo_repo.py`.
 

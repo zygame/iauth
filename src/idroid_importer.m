@@ -1279,7 +1279,7 @@ typedef void (^IDroidFilePickHandler)(NSURL *url);
 }
 
 - (void)openDocs {
-  NSURL *url = [NSURL URLWithString:@"https://github.com/zygame/iauth/blob/feat/o3-iphone-duo/README.md"];
+  NSURL *url = [NSURL URLWithString:@"https://github.com/zygame/iauth/blob/main/README.md"];
   if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
 }
 

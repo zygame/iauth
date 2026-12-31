@@ -69,7 +69,7 @@
         {
           "class": "DepictionTableButtonView",
           "title": "Source Code & User Guide",
-          "action": "https://github.com/zygame/iauth/tree/feat/o3-iphone-duo"
+          "action": "https://github.com/zygame/iauth"
         },
         {
           "class": "DepictionTableButtonView",
