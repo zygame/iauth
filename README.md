@@ -30,17 +30,18 @@
 
 - **iDroid** running `iOS 27.2.1` (`24B156`, `iPhone14,7`) or **O3 1513 / iPhone Duo** (`24B91034`, `iPhone19,4`) on an arm64 Android device, version `0.13.0` or later (or beta `0.12.0-408`+; older rootless Sileo environments are also supported with `--guest` / `iphoneos-arm64`). Earlier versions used Sileo and an environment that current iDroid no longer starts; see [After an iDroid update](https://iauth.cc/troubleshooting/#after-update).
 - In iDroid's settings on the Android side (long-press the iDroid icon → **Settings** → **Device** → **Package environment**), a bootstrap installed with **Install Bootstrap…** and **Enable tweak injection** turned on. Without tweak injection the package installs but iOS never loads its hooks.
-- [ElleKit](https://github.com/owngoal-dev/ellekit) (`>= 1.2`), which loads the hooks. Upstream `https://iauth.cc/` indexes the official upstream ElleKit builds (from `https://apt.owngoal.dev` for RootHide and `https://ellekit.space` for Rootless). On the self-hosted fork repo `https://new.zyga.me/iauth/`, install ElleKit from those official repos first before upgrading to `0.7.0-duo1`.
+- [ElleKit](https://github.com/owngoal-dev/ellekit) (`>= 1.2`), which loads the hooks. Upstream `https://iauth.cc/` and this fork's GitHub Pages-backed repo `https://new.zyga.me/iauth/` (via `sileo-repo.yml`) index the official upstream ElleKit builds (from `https://apt.owngoal.dev` for RootHide and `https://ellekit.space` for Rootless); you can also add those official repos directly before upgrading to `0.8.2-duo1`.
 - Internet access on the device (the first iCloud sign-in downloads ~55 MB from Apple's official CDN once to initialize on-device qualification and caches it locally).
 
 ---
 
-## O3 / iPhone Duo & Fork Changes (`0.7.0-duo1`)
+## O3 / iPhone Duo & Fork Changes (`0.8.2-duo1`)
 
-This fork (`zygame/iauth`, branch `feat/o3-iphone-duo`) merges upstream `tiann/iauth v0.7.0` (`9e2a1e3`) and adds O3 / iPhone Duo deployment support plus self-hosted Sileo / Irisin publishing (`https://new.zyga.me/iauth/`).
+This fork (`zygame/iauth`, branch `feat/o3-iphone-duo`) merges upstream `tiann/iauth v0.8.2` (`b8e4bf4`) and adds O3 / iPhone Duo deployment support plus self-hosted Sileo / Irisin publishing (`https://new.zyga.me/iauth/`).
 
 - **Python deployment tooling (`scripts/deploy.py` & `scripts/test_deploy.py`)**: Supports `--app o3 --guest duo` (`iPhone19,4` / `24B91034`, `files/duo/root`), read-only `--check`, root `su` fallback when `run-as` is unavailable, RootHide (`.jbroot-*` / `iphoneos-arm64e`) and rootless (`/var/jb` / `iphoneos-arm64`) auto-detection, `--packages` / `--sileo` kernel switch detection, `ellekit` dependency check, `--no-triggers` offline install, and lingering `idroid-fairplay*` / daemon cleanup.
-- **Self-hosted repository & Xcode CI build**: Hosts only adapted Xcode-compiled `.deb` builds at `https://new.zyga.me/iauth/`. Upstream's `0.7.0` removes bundled `TweakInject.dylib` and requires `Depends: ellekit (>= 1.2)`.
+- **Self-hosted repository & Xcode CI build**: Hosts only adapted Xcode-compiled `.deb` builds at `https://new.zyga.me/iauth/`. Requires `Depends: ellekit (>= 1.2)` (bundled `TweakInject.dylib` was removed in upstream `0.7.0`).
+- **Upstream `v0.8.0`–`v0.8.2` highlights**: Fixes App Store **Get** reliability, password prompt placeholder, and session renewal (PR #25); drops the trailing slash on `/auth/v1/native/fast` to fix 301 sign-in failures (PR #50); fixes expired Media & Purchases device headers (PR #39); adds `/buy/v1/confirmBuy` and Japanese incompatibility fallback (PR #33); retries FairPlay CDN downloads (PR #40); auto-heals undecryptable Keychain items (PR #36); throttles background Apple Account renewals and aligns SIWA/`cloudd` headers (PR #34/#35/#38); adds 25-language iAuth app localizations and Configurator 2FA sign-in UI; and explains `ICLOUD_UNSUPPORTED_DEVICE` with a link to troubleshooting.
 
 ```sh
 ./deploy.sh --app o3 --guest duo --check
@@ -98,7 +99,7 @@ The built packages are output to `out/dev.idroid.ext.appleauth_<version>_iphoneo
 1. Restart iDroid after installation and open **Settings**.
 2. Tap **Sign in to your iPhone** and enter your Apple Account **email address** and password (avoid using a phone number as the username, which can fail with *"Verification Failed"*).
 3. Complete the **Two-Factor Authentication (2FA)** prompt when asked.
-4. **First-time iCloud login note**: On the very first iCloud sign-in, the on-device qualification service automatically downloads and caches ~55 MB from Apple's official CDN (typically ~30 seconds). Subsequent sign-ins use the local cache and complete in under a second.
+4. **First-time iCloud login note**: On the very first iCloud sign-in, the on-device qualification service automatically downloads and caches ~55 MB from Apple's official CDN (typically ~30 seconds). Subsequent sign-ins use the local cache and complete in under a second. If a new account or one that has never enabled iCloud fails with `ICLOUD_UNSUPPORTED_DEVICE`, sign in once on the web at [icloud.com](https://www.icloud.com/) (or [icloud.com.cn](https://www.icloud.com.cn/) for mainland China accounts) to accept the iCloud terms first, then retry on iDroid (see [Troubleshooting](https://new.zyga.me/iauth/troubleshooting/#unsupported-device) / [issue #1](https://github.com/tiann/iauth/issues/1)).
 
 ### 2. Browse & Install Apps from the App Store
 
@@ -143,6 +144,7 @@ The paths below are inside the bootstrap. On **RootHide** a terminal in the iOS 
   - `/tmp/fairplayd.log` — Offline FairPlay decryption daemon
   - `/tmp/auth-compat.log` — Compatibility layer trace log
 - **Run built-in self-test**: Create `/tmp/.run-auth-selftest` before booting iDroid; after startup, inspect `/tmp/auth-selftest.log`.
+- **`ICLOUD_UNSUPPORTED_DEVICE` after 2FA**: Sign in once on the web at [icloud.com](https://www.icloud.com/) (or [icloud.com.cn](https://www.icloud.com.cn/) for mainland China accounts) and accept the iCloud terms—signing in only at `account.apple.com` is not enough. Accounts already used on a real Apple device also succeed more reliably; if it persists, reset local auth state below or see [issue #1](https://github.com/tiann/iauth/issues/1).
 - **Reset local auth state**: Remove files under `/var/db/idroid-auth/` and restart iDroid to reprovision a fresh device identity.
 - **Uninstall**: Remove `dev.idroid.ext.appleauth` via **Irisin** or `dpkg -r dev.idroid.ext.appleauth`, then restart iDroid.
 

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>zh_CN</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>iAuth</string>
 	<key>CFBundleExecutable</key>
@@ -57,7 +57,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>连接本机的 FairPlay 授权服务，以导入授权文件。</string>
+	<string>Connects to iAuth's services on this device to sign in and import authorization files.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

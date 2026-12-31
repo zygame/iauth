@@ -16,6 +16,7 @@ Facts to get right:
 - Not working yet: Sign in with Apple inside other apps, Apple Music, iCloud Drive.
 - iAuth needs ElleKit, which is installed with it; {{repo_url}} indexes the official upstream ElleKit packages (from https://apt.owngoal.dev for RootHide and https://ellekit.space for Rootless). Only versions up to 0.6.0 conflicted with ElleKit.
 - When signing in to an Apple Account, use the email address rather than a phone number; phone-number sign-in can trigger Apple error 433 / -29004 ("Verification Failed").
+- If iCloud sign-in fails after 2FA with `ICLOUD_UNSUPPORTED_DEVICE` (common on new accounts or accounts that have never enabled iCloud), sign in once at https://www.icloud.com/ (or https://www.icloud.com.cn/ for mainland China accounts) to accept the iCloud terms, then sign in on iDroid again.
 - iAuth is an independent project, not affiliated with or endorsed by Apple. It contains no Apple software.
 
 ## Guides

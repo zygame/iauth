@@ -23,7 +23,7 @@
 | `src/idroid_anisetted.mm` (~1.5k LOC) | Local HTTP daemon (`:6969`) for GSA Anisette, Store AMD, per-DSID MD, KBSYNC, SAP-200 (`apple-auth` + MbedTLS). |
 | `src/idroid_nacd.mm` (~1.5k LOC) | Standalone on-device Absinthe/NAC daemon (`:19836`, pure `arm64`, Unicorn W^X + `iOSStore`). |
 | `src/idroid_fairplayd.mm` | Offline FairPlay IPA decrypt daemon (`:6968`, pure `arm64`): user-imported `.fpauth`/iPhone credential, iOSStore `fairplay` engine, SINF injection, local asset serving & decrypted SHA-256 registry. |
-| `src/idroid_importer.m` | Standalone UIKit **iAuth** app (`Applications/AppleAuthImporter.app`): in-process local file browser → `idroid-fairplayd` import, status, erase. |
+| `src/idroid_importer.m` | Standalone UIKit **iAuth** app (`Applications/AppleAuthImporter.app`): in-process local file browser → `idroid-fairplayd` import, status, erase; Configurator session sign-in with 2FA code → `idroid-anisetted`. |
 | `src/function_hooks.mm` (~200 LOC) | C function hooks inside `AuthCompat.dylib`, installed with ElleKit's `MSHookFunction` (Keychain `akpu->cku`, FairPlay Mach/XPC short-circuit). |
 | `src/jbroot.h`, `src/daemon_setup.h` | Bootstrap root lookup (RootHide / rootless); the directories and stderr log a daemon prepares at start. |
 | `src/selftest.m` (~70 LOC) | On-device smoke test for `:6969` endpoints, `:6968` status, & `AKAnisetteProvisioningController`. |

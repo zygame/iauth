@@ -30,6 +30,16 @@ fi
 
 mkdir -p "$BUILD/obj/mbedtls" "$BUILD/obj/apple_auth" "$BUILD/include/apple_auth" "$BUILD/lib"
 
+# The flags below are split at spaces, and Xcode may be on a drive that has some in its name.
+case "$SDK" in *" "*)
+  ln -sfn "$SDK" "$BUILD/iphoneos.sdk"
+  SDK="$BUILD/iphoneos.sdk"
+esac
+case "$CC$CXX" in *" "*)
+  CC="xcrun --sdk iphoneos clang"
+  CXX="xcrun --sdk iphoneos clang++"
+esac
+
 # 1. Static export.h for apple-auth
 cat > "$BUILD/include/apple_auth/export.h" <<'EOF'
 #ifndef APPLE_AUTH_EXPORT_H
@@ -253,6 +263,8 @@ with tempfile.TemporaryDirectory(prefix="unicorn-ios-arm64-", dir=build_root) as
         "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_SYSTEM_NAME=Darwin",
         f"-DCMAKE_C_COMPILER={wrapper}",
+        # Otherwise CMake takes the macOS SDK from SDKROOT, which Xcode's own python3 sets.
+        f"-DCMAKE_OSX_SYSROOT={sdk}",
         "-DBUILD_SHARED_LIBS=OFF",
         "-DUNICORN_BUILD_TESTS=OFF",
         "-DUNICORN_INSTALL=OFF",

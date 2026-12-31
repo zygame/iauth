@@ -1,6 +1,6 @@
 Package: dev.idroid.ext.appleauth
 Name: iDroid Apple Auth
-Version: 0.7.0-duo1
+Version: 0.8.2-duo1
 Architecture: iphoneos-arm64
 Depends: ellekit (>= 1.2)
 Maintainer: weishu <twsxtd@gmail.com>
@@ -15,4 +15,4 @@ Description: Standalone Apple Account, iCloud & App Store compatibility for iDro
  decryption (idroid-fairplayd, opt-in with a user-imported .fpauth or iPhone
  credential), iAuth authorization importer app, and AuthKit/iCloud/
  Keychain/CDP/AMS compatibility hooks for iDroid. Includes O3 / iPhone Duo
- (iPhone19,4) deployment adaptation based on upstream v0.7.0.
+ (iPhone19,4) deployment adaptation based on upstream v0.8.2.

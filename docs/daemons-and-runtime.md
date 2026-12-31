@@ -16,9 +16,9 @@
 | `GET /md?dsid=<dsid>`, `POST /md/start?dsid=...`, `POST /md/finish?dsid=...&session_id=...`, `DELETE /md?dsid=...` (or `/md/erase`) | Per-DSID Store V1 `X-Apple-MD` / `X-Apple-MD-M` provisioning and OTP generation. |
 | `GET /v1/kbsync?dsid=<dsid>[&hw=<hex>]` | Generates FairPlay-compatible `kbsync` packet for `<dsid>` bound to the 12-hex `store_guid` (`hardware6`, or optional explicit `hw`). |
 | `POST /v1/mescal-sign` (also `/sign`) | Signs raw request payload (or SHA-1 digest) with a live SAP-200 (`SapPlatform::macos`) session, returning raw binary signature bytes (`application/octet-stream`). |
-| `GET /v1/configurator/status` | Reports persisted Apple Configurator session state (`authenticated`, `dsid`, `pod`, `storefront`, `cookies`, `guid`, `hits`). |
+| `GET /v1/configurator/status` | Reports persisted Apple Configurator session state (`authenticated`, `authenticating` while a sign-in is running, `age` in seconds since the sign-in or `-1` if unknown, `dsid`, `pod`, `storefront`, `cookies`, `guid`, `hits`). |
 | `POST /v1/configurator/auth` | Authenticates a standalone Apple Configurator session (`/WebObjects/MZFinance.woa/wa/authenticate/`, `Configurator/2.21` UA + legacy SAP-200 + Store AMD) from JSON `{email, password, code?}` and persists only `{dsid, password_token, pod, storefront, cookies}` (never stores plaintext password). |
-| `POST /v1/configurator/acquire` | Acquires a plaintext universal iOS `.ipa` + `sinfs` XML plist (`purchaseSuccess`) via `Configurator/2.21` (`uclient-api` MDM version lookup + `DownloadDispatch/ent/download` + automatic free-license `MZFinance/buyProduct` `STDQ`/`GAME` + `volumeStoreDownloadProduct` / `/r/redownload` fallbacks). |
+| `POST /v1/configurator/acquire` | Acquires a plaintext universal iOS `.ipa` + `sinfs` XML plist (`purchaseSuccess`) via `Configurator/2.21` (`uclient-api` MDM version lookup + `DownloadDispatch/ent/download` + automatic free-license `MZFinance/buyProduct` `STDQ`/`GAME` + `volumeStoreDownloadProduct` / `/r/redownload` fallbacks). An App Store bundle fails with `error:"app_bundle"` and its apps in `bundle_items`, read from the bundle's page on `apps.apple.com`; acquire those instead. |
 | `POST /v1/configurator/erase` | Clears persisted `configurator_session.json` and in-memory Configurator SAP/session state. |
 
 ## `idroid-nacd` HTTP API (`127.0.0.1:19836`)
@@ -47,7 +47,7 @@ the package's own `AuthCompat` hook; do not expose it beyond loopback.
 | `POST /v1/fairplay/import` (`?replace=1` to overwrite an existing authorization) | Raw request body. Exactly 16 bytes imports an iPhone credential; anything else must be an `IPATFPA1` authorization. Validates before replacing anything and never returns key material. |
 | `POST /v1/fairplay/erase` | Removes the authorization/credentials, all cached decrypted IPAs and in-memory jobs. |
 | `POST /v1/fairplay/asset` | JSON `{url, item_id?, bundle_id?, headers?, sinfs? (base64[]), sinf? (base64)}`. Validates `url` as an Apple CDN HTTPS URL (unless `--allow-insecure-url` is passed for local tests), starts a background download of the source IPA, injects store SINF(s) into `SC_Info/*.sinf` when absent, offline-decrypts it to a private file and returns `{ok, id, state:"running"}`. Returns 409 when no authorization is imported, or 429 if too many jobs are running. |
-| `GET /v1/fairplay/asset/status?id=<id>` | `state` is `running`, `ready` or `failed`; ready jobs include `bytes`, `sha256`, `encrypted_images`, `decrypted_pages`, `plaintext_verified`, `passthrough`, `url`, `item_id`, `bundle_id`. An IPA with no encrypted Mach-O images is a `passthrough` ready job. |
+| `GET /v1/fairplay/asset/status?id=<id>` | `state` is `running`, `ready` or `failed`; running jobs include `source_received` and `source_total` (bytes of the download, 0 until known); ready jobs include `bytes`, `sha256`, `encrypted_images`, `decrypted_pages`, `plaintext_verified`, `passthrough`, `url`, `item_id`, `bundle_id`. An IPA with no encrypted Mach-O images is a `passthrough` ready job. |
 | `GET`/`HEAD` `/v1/fairplay/asset/<id>` | Serves the decrypted IPA (or untouched passthrough download), with byte `Range` support (200/206/416). |
 | `GET /v1/fairplay/verified?sha256=<hex>` | Returns `{ok, verified}` indicating whether a Mach-O executable's SHA-256 was just produced by an offline FairPlay decryption job (15-minute TTL, cleared by `erase`). Used by `AuthCompat.dylib` in `installd` so `MICodeSigningVerifier` accepts freshly decrypted binaries without weakening checks for other apps. |
 | `POST /v1/fairplay/asset/remove` | JSON `{id}`; drops that job and its file. Ready/failed jobs are also kept for up to 30 minutes of inactivity. |
@@ -61,6 +61,9 @@ with the same API. Using an in-process browser avoids `UIDocumentPickerViewContr
 `DocumentManager.Service` stalling on a full-screen blank view while `fileproviderd`/`bird` retries
 unsupported FPFS ACLs on iDroid.
 Its `Documents` folder is exposed to Files (`UIFileSharingEnabled` / `LSSupportsOpeningDocumentsInPlace`).
+Its texts are in `<language>.lproj/Localizable.strings` with the English text as the key, in the languages
+iDroid is translated into; `tests/test_app_localizations.py` checks that none is missing. `AuthCompat` reads
+the same tables for the App Store dialog that points to the app.
 For CSRF protection, mutating endpoints accept only `application/octet-stream` for
 `/v1/fairplay/import` and `application/json` for the other POSTs (415 otherwise); the app and
 `AuthCompat` send those content types.

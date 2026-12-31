@@ -124,7 +124,8 @@ plutil -lint \
   "$PAYLOAD/Library/LaunchDaemons/dev.idroid.ext.nacd.plist" \
   "$PAYLOAD/Library/LaunchDaemons/dev.idroid.ext.fairplayd.plist" \
   "$PAYLOAD/usr/lib/TweakInject/AuthCompat.plist" \
-  "$APP/Info.plist"
+  "$APP/Info.plist" \
+  "$APP"/*.lproj/*.strings
 
 # pack_deb <architecture> <root>: one .deb with the payload installed under <root>.
 pack_deb() {

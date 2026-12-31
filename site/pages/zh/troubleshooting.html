@@ -3,7 +3,7 @@ description: iDroid 上使用 iAuth 的常见问题：装了没反应、ICLOUD_U
 heading: iAuth 常见问题
 nav: 排错
 lede: 按你看到的提示或现象查找。动手之前，先<a href="/zh/install/#update">更新 iAuth</a>，确认插件注入已打开，并完全重启 iDroid，多数问题这样就能解决。
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 <section data-faq>
 <h2 id="no-effect">装了 iAuth 却没有任何变化</h2>
@@ -22,7 +22,13 @@ updated: 2026-12-28
 
 <section data-faq>
 <h2 id="unsupported-device">提示 ICLOUD_UNSUPPORTED_DEVICE</h2>
-<p>密码和验证码已经通过，但 iCloud 拒绝了这台虚拟设备。原因还没有完全查明。请先更新 iAuth 并重启 iDroid，然后<a href="/zh/sign-in/#reset">换一个设备身份重新开始</a>：有用户这样解决了，也有用户反馈无效。另有用户反映，已经在真 iPhone 上使用的 Apple 账户比新账户更容易成功。如果仍然出现，请把日志补充到 <a href="{{github}}/issues/1">issue #1</a>。</p>
+<p>密码和验证码已经通过，但 iCloud 拒绝了这台虚拟设备。常见于新注册或从未开启过 iCloud 的 Apple 账户，也可能是 Apple 的风控校验导致。可以按下面顺序排查：</p>
+<ol class="steps">
+<li>先在浏览器打开 <a href="https://www.icloud.com/">icloud.com</a>（中国大陆账户请访问 <a href="https://www.icloud.com.cn/">icloud.com.cn</a>），登录该 Apple 账户并接受 iCloud 服务条款，然后再回到 iDroid 重新登录。注意：仅登录 <code>account.apple.com</code> 不够，需要登录 iCloud 网页端。</li>
+<li>如果有真机（如 iPhone），先在真实 Apple 设备上登录并使用过同一账户，通常会更容易通过。</li>
+<li>更新 iAuth 并彻底重启 iDroid，然后<a href="/zh/sign-in/#reset">换一个设备身份重新开始</a>（有用户这样解决了，也有用户反馈无效）。</li>
+</ol>
+<p>如果仍然出现，请把日志补充到 <a href="{{github}}/issues/1">issue #1</a>。</p>
 </section>
 
 <section data-faq>

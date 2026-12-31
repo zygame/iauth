@@ -3,7 +3,7 @@ description: Fixes for iAuth on iDroid: no effect after installing, ICLOUD_UNSUP
 heading: Fix problems with iAuth
 nav: Help
 lede: Find the message or symptom you see. If you haven't yet, first <a href="/install/#update">update iAuth</a>, check that tweak injection is on, and restart iDroid completely. That solves most cases.
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 <section data-faq>
 <h2 id="no-effect">iAuth is installed but nothing changed</h2>
@@ -22,7 +22,13 @@ updated: 2026-12-28
 
 <section data-faq>
 <h2 id="unsupported-device">ICLOUD_UNSUPPORTED_DEVICE</h2>
-<p>iCloud refused this virtual device after your password and code were accepted. The cause is not fully known yet. First update iAuth and restart iDroid. Then <a href="/sign-in/#reset">start over with a new device identity</a>; one user reported that this fixed it, another that it did not. An Apple Account that is already in use on a real iPhone may work better than a new one, also according to a user. If it stays, add your logs to <a href="{{github}}/issues/1">issue #1</a>.</p>
+<p>iCloud refused this virtual device after your password and code were accepted. This often happens with a newly created Apple Account or one that has never enabled iCloud, or due to Apple's account risk checks. Try these in order:</p>
+<ol class="steps">
+<li>Sign in on the web at <a href="https://www.icloud.com/">icloud.com</a> (or <a href="https://www.icloud.com.cn/">icloud.com.cn</a> for mainland China accounts) and accept the iCloud terms, then sign in on iDroid again. Signing in only at <code>account.apple.com</code> is not enough; you need to sign in to iCloud on the web.</li>
+<li>If you have a real Apple device (such as an iPhone), an Apple Account already signed in and used there is more likely to succeed.</li>
+<li>Update iAuth, restart iDroid completely, and <a href="/sign-in/#reset">start over with a new device identity</a> (this worked for some users and not for others).</li>
+</ol>
+<p>If it stays, add your logs to <a href="{{github}}/issues/1">issue #1</a>.</p>
 </section>
 
 <section data-faq>
