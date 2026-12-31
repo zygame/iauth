@@ -2,7 +2,7 @@
 
 `dev.idroid.ext.appleauth` (**iAuth**) is an add-on `.deb` package for **iDroid** (`dev.idroid.panel`, `iPhone14,7` / `24B156`) and **O3 1513 / iPhone Duo** (`dev.idroid.o3`, `iPhone19,4` / `24B91034`) running `iOS 27.2.1` on arm64 Android. It enables standalone Apple Account, iCloud, and App Store support directly on device—with no tethered Mac required.
 
-This repository (`zygame/iauth`, primary branch `main`, current release **`0.8.2-duo1`**) tracks upstream [`tiann/iauth`](https://github.com/tiann/iauth) (synced to **`v0.8.2`** / `b8e4bf4`) and adds O3 / iPhone Duo deployment tooling, self-hosted APT repository publishing, and fork-specific metadata/CI workflows.
+This repository (`zygame/iauth`, primary branch `main`, current release **`0.8.2-duo2`**) tracks upstream [`tiann/iauth`](https://github.com/tiann/iauth) (synced to **`v0.8.2`** / `b8e4bf4`) and adds O3 / iPhone Duo deployment tooling, self-hosted APT repository publishing, and fork-specific metadata/CI workflows.
 
 - **APT Repo & Guides (This Fork):** [new.zyga.me/iauth](https://new.zyga.me/iauth/) · [中文教程](https://new.zyga.me/iauth/zh/) · [Releases](https://github.com/zygame/iauth/releases)
 - **Upstream Project:** [tiann/iauth](https://github.com/tiann/iauth) · [iauth.cc](https://iauth.cc/)
@@ -53,9 +53,11 @@ This repository (`zygame/iauth`, primary branch `main`, current release **`0.8.2
 
 ## O3 / iPhone Duo & Fork Changes
 
-`main` is the primary branch of `zygame/iauth` (promoted from `feat/o3-iphone-duo`). The current release is **`0.8.2-duo1`**, based on upstream `tiann/iauth v0.8.2` (`b8e4bf4`).
+`main` is the primary branch of `zygame/iauth` (promoted from `feat/o3-iphone-duo`). The current release is **`0.8.2-duo2`**, based on upstream `tiann/iauth v0.8.2` (`b8e4bf4`).
 
 ### Fork-Specific Additions
+
+- **GSA Anisette provisioning fix (`0.8.2-duo2`, `src/idroid_anisetted.mm`)**: Sends coherent Xcode app identity headers (`Accept: text/x-xml-plist`, `X-Apple-Client-App-Name: Xcode`, `X-Apple-I-Client-Bundle-Id`, `X-Apple-App-Info`, `X-Xcode-Version`) and matching `X-Apple-I-SRL-NO` on GSA `lookup` / `midStartProvisioning` / `midFinishProvisioning`, and automatically invalidates legacy `Setup`-provisioned `gsa_profile.bin` once on startup to resolve Apple's late-December 2026 HTTP 433 / `nat_erase` sign-in rejections (ref [`tiann/iauth#46`](https://github.com/tiann/iauth/issues/46), [`ianis58/iauth#1`](https://github.com/ianis58/iauth/pull/1), [`Derrors/iphone-control#466`](https://github.com/Derrors/iphone-control/pull/466)).
 
 - **O3 / iPhone Duo deployment tooling (`scripts/deploy.py` & `scripts/test_deploy.py`)**:
   - Adds `--app {panel,o3}` and `--guest {phone,duo}` (`iPhone19,4` / `24B91034`, `files/duo/root`), plus per-model `panel.xml` (`sileo_enabled_*` and `tweaks_enabled_*`) checks on O3.

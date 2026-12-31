@@ -69,6 +69,14 @@ constexpr int kIdentitySchemaVersion = 2;
 
 constexpr const char* kClientInfoGsa =
     "<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>";
+constexpr int kGsaProvHeadersVersion = 2;
+// Apple's GrandSlam provisioning + GsService2 init reject fresh Mac identities that lack coherent
+// Xcode app headers and a Mac serial since late Dec 2026 (SRP -29004 "environment mismatch",
+// hsc=433). Ref Derrors/iphone-control#466, ianis58/iauth#1, tiann/iauth#46.
+constexpr const char* kGsaClientAppName = "Xcode";
+constexpr const char* kGsaClientBundleId = "com.apple.dt.Xcode";
+constexpr const char* kGsaAppInfo = "com.apple.gs.xcode.auth";
+constexpr const char* kGsaXcodeVersion = "27.0 (27A5218g)";
 constexpr const char* kProvUserAgent =
     "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0";
 constexpr const char* kStoreProvUserAgent =
@@ -576,6 +584,7 @@ class AuthState {
     std::lock_guard<std::mutex> lk(mu_);
     gsa_profile_.reset();
     routing_info_.clear();
+    gsa_prov_headers_version_ = 0;
     unlink(gsa_profile_path().c_str());
     save_identity_locked();
     logf("ERASE  GSA profile cleared");
@@ -1727,6 +1736,8 @@ class AuthState {
           store_guid_ = [sg UTF8String];
           serial_number_ = derive_serial_number(hw_, device_id_);
           if ([ri isKindOfClass:[NSString class]]) routing_info_ = [ri UTF8String];
+          NSNumber* gphv = j[@"gsa_prov_headers_version"];
+          gsa_prov_headers_version_ = [gphv isKindOfClass:[NSNumber class]] ? [gphv intValue] : 0;
           logf("INIT   loaded v%d identity device_id=%s serial=%s routing=%s",
                kIdentitySchemaVersion, device_id_.c_str(), serial_number_.c_str(),
                routing_info_.empty() ? "(none)" : routing_info_.c_str());
@@ -1748,6 +1759,7 @@ class AuthState {
     store_guid_ = to_hex(sg_raw, sizeof(sg_raw), true);
     serial_number_ = derive_serial_number(hw_, device_id_);
     routing_info_.clear();
+    gsa_prov_headers_version_ = 0;
     save_identity_locked();
     logf("INIT   created v%d identity device_id=%s serial=%s store_guid=%s",
          kIdentitySchemaVersion, device_id_.c_str(), serial_number_.c_str(), store_guid_.c_str());
@@ -1762,6 +1774,7 @@ class AuthState {
       @"local_user_hash": [NSString stringWithUTF8String:local_user_hash_.c_str()],
       @"store_guid": [NSString stringWithUTF8String:store_guid_.c_str()],
       @"routing_info": [NSString stringWithUTF8String:routing_info_.c_str()],
+      @"gsa_prov_headers_version": @(gsa_prov_headers_version_),
     };
     NSData* d = [NSJSONSerialization dataWithJSONObject:j options:NSJSONWritingPrettyPrinted error:nil];
     if (d) write_file_atomic(identity_path(), d.bytes, d.length);
@@ -1769,7 +1782,14 @@ class AuthState {
 
   void load_profiles_locked() {
     std::vector<uint8_t> raw;
-    if (read_file_bytes(gsa_profile_path(), raw) && !routing_info_.empty()) {
+    if (gsa_prov_headers_version_ < kGsaProvHeadersVersion) {
+      if (access(gsa_profile_path().c_str(), F_OK) == 0) {
+        logf("INIT   clearing legacy GSA ADI profile (re-provisioning with Xcode+serial headers)");
+        unlink(gsa_profile_path().c_str());
+        routing_info_.clear();
+        save_identity_locked();
+      }
+    } else if (read_file_bytes(gsa_profile_path(), raw) && !routing_info_.empty()) {
       try {
         auto p = apple_auth::Profile::import_file(
             apple_auth::ByteView(raw.data(), raw.size()), hw_, kProfileFilename);
@@ -1800,10 +1820,15 @@ class AuthState {
     return @{
       @"User-Agent": [NSString stringWithUTF8String:kProvUserAgent],
       @"Content-Type": @"application/x-www-form-urlencoded",
+      @"Accept": @"text/x-xml-plist",
       @"X-Mme-Device-Id": [NSString stringWithUTF8String:device_id_.c_str()],
       @"X-Apple-I-MD-LU": [NSString stringWithUTF8String:local_user_hash_.c_str()],
       @"X-MMe-Client-Info": [NSString stringWithUTF8String:kClientInfoGsa],
-      @"X-Apple-Client-App-Name": @"Setup",
+      @"X-Apple-Client-App-Name": [NSString stringWithUTF8String:kGsaClientAppName],
+      @"X-Apple-I-Client-Bundle-Id": [NSString stringWithUTF8String:kGsaClientBundleId],
+      @"X-Apple-App-Info": [NSString stringWithUTF8String:kGsaAppInfo],
+      @"X-Xcode-Version": [NSString stringWithUTF8String:kGsaXcodeVersion],
+      @"X-Apple-I-SRL-NO": [NSString stringWithUTF8String:serial_number_.c_str()],
       @"X-Apple-I-Client-Time": [NSString stringWithUTF8String:ctime.c_str()],
       @"X-Apple-I-TimeZone": @"UTC",
       @"X-Apple-Locale": @"en_US",
@@ -1924,6 +1949,7 @@ class AuthState {
       auto prof = ps->finish(apple_auth::ByteView(static_cast<const uint8_t*>(ptm.bytes), ptm.length), tk_blk);
       auto exported = prof.export_file(hw_, kProfileFilename);
       routing_info_ = (rinfoStr && rinfoStr.length > 0) ? [rinfoStr UTF8String] : kDefaultRinfo;
+      gsa_prov_headers_version_ = kGsaProvHeadersVersion;
       write_file_atomic(gsa_profile_path(), exported.data(), exported.size());
       save_identity_locked();
       gsa_profile_ = std::make_unique<apple_auth::Profile>(std::move(prof));
@@ -2237,6 +2263,7 @@ class AuthState {
   std::string store_guid_;
   std::string serial_number_;
   std::string routing_info_;
+  int gsa_prov_headers_version_ = 0;
   std::unique_ptr<apple_auth::Profile> gsa_profile_;
   std::unique_ptr<apple_auth::Profile> store_profile_;
   std::unordered_map<uint64_t, std::unique_ptr<apple_auth::Profile>> md_profiles_;

@@ -69,14 +69,14 @@ ANDROID_SERIAL=<device-serial> ./deploy.sh --no-launch
 
 The deployer uses `run-as` (falling back to root `su` on rooted devices for non-debuggable release APKs), auto-detects RootHide (`.jbroot-*` / `iphoneos-arm64e`) or rootless (`/var/jb` / `iphoneos-arm64`), stops the app and lingering guest daemons (`idroid-anisette*`, `idroid-nacd*`, `idroid-fairplay*`), detects whether `libikernel.so` expects `--packages` or `--sileo`, verifies `ellekit` is installed, installs offline via `dpkg --no-triggers -i` (skipping offline `uicache` triggers so the `.wake` FIFO does not block while iDroid is stopped), verifies `Package`/`Status`/`Version`/`Architecture`, cleans up temporary files, and relaunches the app.
 
-Fork release `0.8.2-duo1` merges upstream `tiann/iauth v0.8.2` (`b8e4bf4`). ElleKit (`>= 1.2`) must already be installed because `dpkg` does not download dependencies. Alternatively, copy the matching `.deb` into the device and install it through Irisin/Sileo or `dpkg -i` inside booted iOS, then reboot iDroid / O3.
+Fork release `0.8.2-duo2` merges upstream `tiann/iauth v0.8.2` (`b8e4bf4`) and adds the late-December 2026 GSA provisioning header fix. ElleKit (`>= 1.2`) must already be installed because `dpkg` does not download dependencies. Alternatively, copy the matching `.deb` into the device and install it through Irisin/Sileo or `dpkg -i` inside booted iOS, then reboot iDroid / O3.
 
 ## Automated Release & APT Repository Publishing (GitHub Actions)
 
 Building `.deb` packages and publishing GitHub Releases are automated via GitHub Actions:
 
 - **`.github/workflows/release.yml`** (`macos-latest`):
-  1. Triggered automatically on pushing a `v*` tag (e.g. `git tag v0.8.2-duo1 && git push origin v0.8.2-duo1`) or manually via **Actions → Build & Release → Run workflow** (with an optional build-only dry-run mode).
+  1. Triggered automatically on pushing a `v*` tag (e.g. `git tag v0.8.2-duo2 && git push origin v0.8.2-duo2`) or manually via **Actions → Build & Release → Run workflow** (with an optional build-only dry-run mode).
   2. Verifies the tag matches `Version:` in `DEBIAN/control`, caches compiled `deps/` + `build/deps/`, runs `./build.sh`, checks `arm64` (`idroid-nacd`, `idroid-fairplayd`) vs `arm64e` (`idroid-anisetted`, `AuthCompat.dylib`, `idroid-auth-selftest`, `AppleAuthImporter.app`) architectures and the paths in both packages, uploads the `.deb` artifacts, and creates/updates the GitHub Release with both `.deb` assets.
   3. Invokes `.github/workflows/sileo-repo.yml` (upstream deploys GitHub Pages at `https://iauth.cc/`; this fork publishes adapted Xcode-built `.deb` packages to `https://new.zyga.me/iauth/`).
 - **`.github/workflows/sileo-repo.yml`** (`ubuntu-latest`):
