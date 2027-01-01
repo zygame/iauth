@@ -511,6 +511,15 @@ id dict_get_ci(NSDictionary* dict, NSString* key) {
   return nil;
 }
 
+static bool url_is_rui_settings_request(NSString* urlStr) {
+  if (![urlStr isKindOfClass:[NSString class]]) return false;
+  NSURL* u = [NSURL URLWithString:urlStr];
+  return ([[u.host lowercaseString] isEqualToString:@"gsa.apple.com"] &&
+          [u.path hasPrefix:@"/appleid/settings/"]);
+}
+static NSString* rui_ios_client_info(void) {
+  return @"<iPhone14,7> <iPhone OS;27.2.1;24B156> <com.apple.AuthKit/1 (com.apple.akd/1.0)>";
+}
 void apply_gsa_identity_to_mreq(NSMutableURLRequest* mreq, NSDictionary* hdrs, const char* tag) {
   if (!mreq) return;
   NSString* urlStr = mreq.URL.absoluteString;
@@ -532,7 +541,13 @@ void apply_gsa_identity_to_mreq(NSMutableURLRequest* mreq, NSDictionary* hdrs, c
       ![did isKindOfClass:[NSString class]] || did.length == 0) {
     return;
   }
-  [mreq setValue:ci forHTTPHeaderField:@"X-MMe-Client-Info"];
+  if (url_is_rui_settings_request(urlStr)) {
+    [mreq setValue:rui_ios_client_info() forHTTPHeaderField:@"X-MMe-Client-Info"];
+    // 无效的 X-Apple-GS-Token 在 iOS 客户端路径会触发 401“无法连接至 iCloud”。
+    [mreq setValue:nil forHTTPHeaderField:@"X-Apple-GS-Token"];
+  } else {
+    [mreq setValue:ci forHTTPHeaderField:@"X-MMe-Client-Info"];
+  }
   [mreq setValue:did forHTTPHeaderField:@"X-Mme-Device-Id"];
   [mreq setValue:did forHTTPHeaderField:@"X-Apple-I-Provisioning-Device-Id"];
   if (isIcloud) {
@@ -1611,6 +1626,7 @@ static void align_webview_request(NSMutableURLRequest* req) {
 
 static void (*orig_ak_srl_sign_req)(id, SEL, NSMutableURLRequest*) = nullptr;
 static void hook_ak_srl_sign_req(id self, SEL _cmd, NSMutableURLRequest* req) {
+  align_webview_request(req);
   if (orig_ak_srl_sign_req) orig_ak_srl_sign_req(self, _cmd, req);
   align_webview_request(req);
 }
@@ -1619,6 +1635,7 @@ static void hook_ak_srl_sign_req(id self, SEL _cmd, NSMutableURLRequest* req) {
 static void (*orig_ak_srl_sign_req_comp)(id, SEL, NSMutableURLRequest*, void (^)(BOOL, NSError*)) = nullptr;
 static void hook_ak_srl_sign_req_comp(id self, SEL _cmd, NSMutableURLRequest* req,
                                       void (^completion)(BOOL, NSError*)) {
+  align_webview_request(req);
   if (orig_ak_srl_sign_req_comp) {
     void (^cb)(BOOL, NSError*) = completion ? [completion copy] : nil;
     orig_ak_srl_sign_req_comp(self, _cmd, req, ^(BOOL ok, NSError* err) {
@@ -1626,13 +1643,13 @@ static void hook_ak_srl_sign_req_comp(id self, SEL _cmd, NSMutableURLRequest* re
       if (cb) cb(ok, err);
     });
   } else {
-    align_webview_request(req);
     if (completion) completion(YES, nil);
   }
 }
 
 static void (*orig_ak_srl_sign_common)(id, SEL, NSMutableURLRequest*) = nullptr;
 static void hook_ak_srl_sign_common(id self, SEL _cmd, NSMutableURLRequest* req) {
+  align_webview_request(req);
   if (orig_ak_srl_sign_common) orig_ak_srl_sign_common(self, _cmd, req);
   align_webview_request(req);
 }
@@ -2400,6 +2417,25 @@ static id rewrite_store_request(id req) {
     return mreq;
   }
 
+  // 1b) Subscription offers: the bag marks /offers/device as an Absinthe request on the buy
+  //     hosts, but accountsd sends it without X-MMe-Nas-Qualify (AMS' own signer isn't hooked).
+  //     Sign the exact body through idroid-nacd, as the prefpane/loginDelegates hooks do.
+  NSString* hostLow = host.lowercaseString;
+  if (([hostLow isEqualToString:@"buy.itunes.apple.com"] ||
+       [hostLow hasSuffix:@"-buy.itunes.apple.com"]) &&
+      [path isEqualToString:@"/commerce/account/subscription/offers/device"]) {
+    if ([urlReq valueForHTTPHeaderField:@"X-MMe-Nas-Qualify"] != nil) return req;
+    NSMutableURLRequest* mreq = [urlReq mutableCopy];
+    if (!mreq) return req;
+    NSData* sig = fetch_nac_relay_sig(mreq.HTTPBody ?: [NSData data]);
+    if (sig.length > 0) {
+      [mreq setValue:[sig base64EncodedStringWithOptions:0] forHTTPHeaderField:@"X-MMe-Nas-Qualify"];
+    }
+    logf("rewrite offers/device NAC sig=%lu body=%lu", static_cast<unsigned long>(sig.length),
+         static_cast<unsigned long>(mreq.HTTPBody.length));
+    return mreq;
+  }
+
   // 2) Store auth: /auth/v1/native -> /auth/v1/native/fast + MacAppStore (dt:1) UA
   if ([host caseInsensitiveCompare:@"auth.itunes.apple.com"] != NSOrderedSame) return req;
   if (![path isEqualToString:@"/auth/v1/native"]) return req;
@@ -2829,16 +2865,41 @@ constexpr int64_t kConfiguratorBootstrapDelayMs = 3000;
 // took them for up to 10 minutes and refused them after 23, so an older one is renewed when it can be.
 constexpr long long kConfiguratorSessionFreshSec = 600;
 
-// GET /v1/configurator/status, true only when the daemon answers that there is no session.
-static bool configurator_signed_out() {
+static NSDictionary* configurator_status() {
   int st = 0;
   std::vector<uint8_t> resp;
   if (!local_http("GET", "/v1/configurator/status", nullptr, nullptr, 0, &st, resp) || st != 200 || resp.empty()) {
-    return false;
+    return nil;
   }
   id status = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:resp.data() length:resp.size()]
                                               options:0 error:nil];
-  return [status isKindOfClass:[NSDictionary class]] && status[@"authenticated"] && ![status[@"authenticated"] boolValue];
+  return [status isKindOfClass:[NSDictionary class]] ? status : nil;
+}
+
+// A saved session is not enough: Apple refuses it once it is no longer fresh, and the daemon
+// reports age -1 for one loaded from disk. Either way the user has to sign in again in iAuth.
+static bool configurator_needs_sign_in() {
+  NSDictionary* status = configurator_status();
+  if (!status || !status[@"authenticated"]) return false;
+  if (![status[@"authenticated"] boolValue]) return true;
+  id ageObj = status[@"age"];
+  const long long age = [ageObj isKindOfClass:[NSNumber class]] ? [ageObj longLongValue] : -1;
+  return age < 0 || age >= kConfiguratorSessionFreshSec;
+}
+
+// The daemon wraps an upstream refusal as "HTTP 502 (HTTP 401)"; that is still an auth failure.
+static bool configurator_auth_error(NSString* err) {
+  return [err hasPrefix:@"HTTP 401"] || [err containsString:@"(HTTP 401)"];
+}
+
+// The iAuth app has no button to clear a stale Configurator session. Do it here once Apple has
+// refused it, so the next sign-in starts clean instead of reusing the dead session forever.
+static void configurator_erase_stale_session() {
+  int st = 0;
+  std::vector<uint8_t> resp;
+  if (local_http("POST", "/v1/configurator/erase", nullptr, nullptr, 0, &st, resp) && st == 200) {
+    logf("Configurator stale session erased");
+  }
 }
 
 // The App Store just checked the password. If Apple accepted it, or only turned the check away, accountsd
@@ -2856,7 +2917,12 @@ static bool wait_for_configurator_session() {
     id status = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:resp.data() length:resp.size()]
                                                 options:0 error:nil];
     if (![status isKindOfClass:[NSDictionary class]]) return false;
-    if ([status[@"authenticated"] boolValue]) return true;
+    if ([status[@"authenticated"] boolValue]) {
+      id ageObj = status[@"age"];
+      const long long age = [ageObj isKindOfClass:[NSNumber class]] ? [ageObj longLongValue] : -1;
+      if (age >= 0 && age < kConfiguratorSessionFreshSec) return true;
+      if (![status[@"authenticating"] boolValue]) return false;
+    }
     const bool running = [status[@"authenticating"] boolValue];
     if (begun && !running) return false;  // refused, or it needs a two-factor code
     begun = begun || running;
@@ -3056,10 +3122,11 @@ static NSDictionary* answer_for_redownload(uint64_t itemId, uint64_t dsid, NSStr
     }
     logf("Configurator miss after a server error item=%llu err=%s",
          static_cast<unsigned long long>(itemId), err.UTF8String ?: "unknown");
-    if (![err hasPrefix:@"HTTP 401"]) return nil;
+    if (!configurator_auth_error(err)) return nil;
     if (attempt > 0 || !store_password_just_entered() || !wait_for_configurator_session()) break;
   }
-  if (!configurator_signed_out()) return nil;
+  if (!configurator_needs_sign_in()) return nil;
+  configurator_erase_stale_session();
   NSDictionary* dialog = @{@"message": @"", @"explanation": @"", @"defaultButton": @"ok", @"okButtonString": @"OK"};
   id reply = ask_for_configurator_sign_in(@{
     @"failureType": @"", @"customerMessage": @"", @"cancel-purchase-batch": @YES, @"dialog": dialog,
@@ -3225,6 +3292,56 @@ static void hook_purchase_proto_handle(id self, SEL _cmd, id task, id metrics, i
       origComp(urlAction);
     };
 
+    // App updates: appstored asks /up/updateProduct with the Mac-spoofed store session, which Apple
+    // rejects as "Fairplay 故障" (status -9999) and the App Store quietly reverts the button. Fetch
+    // the owned app through the Configurator instead and hand its songList answer to the handler.
+    NSString* updPath = pathCopy;
+    NSArray* updSongs = [decodedObj isKindOfClass:[NSDictionary class]]
+        ? ((NSDictionary*)decodedObj)[@"songList"] : nil;
+    if (g_is_appstored && [updPath isEqualToString:@"/up/updateProduct"] &&
+        [decodedObj isKindOfClass:[NSDictionary class]] &&
+        !([updSongs isKindOfClass:[NSArray class]] && updSongs.count > 0)) {
+      uint64_t itemId = 0;
+      uint64_t dsid = 0;
+      NSString* sf = nil;
+      NSString* xtok = nil;
+      NSString* cookieRaw = nil;
+      dd_extract_buy_context_from_task(task, &itemId, nullptr, &dsid, nullptr, &sf, &xtok,
+                                       &cookieRaw, nullptr);
+      if (itemId > 0 && orig_purchase_proto_handle) {
+        logf("updateProduct failed item=%llu -> Configurator acquire", static_cast<unsigned long long>(itemId));
+        id selfStrong = self;
+        id taskStrong = task;
+        id metricsStrong = metrics;
+        id origDecoded = decodedObj;
+        NSString* sfStrong = [sf copy];
+        NSString* xtokStrong = [xtok copy];
+        NSString* ckStrong = [cookieRaw copy];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+          @autoreleasepool {
+            NSDictionary* answer = answer_for_redownload(itemId, dsid, nil, sfStrong, xtokStrong, ckStrong);
+            NSDictionary* synthDict = answer[@"obj"];
+            NSData* synthData = answer[@"data"];
+            if (synthDict && synthData.length > 0) {
+              adopt_configurator_reply(taskStrong, synthData, synthDict, itemId, false);
+              NSArray* songs = [synthDict[@"songList"] isKindOfClass:[NSArray class]]
+                  ? (NSArray*)synthDict[@"songList"] : nil;
+              logf("updateProduct Configurator fallback OK item=%llu songs=%lu bytes=%lu",
+                   static_cast<unsigned long long>(itemId), static_cast<unsigned long>(songs.count),
+                   static_cast<unsigned long>(synthData.length));
+              dd_fairplay_prefetch(synthDict);
+              orig_purchase_proto_handle(selfStrong, _cmd, taskStrong, metricsStrong, synthDict, wrapped);
+            } else {
+              logf("updateProduct Configurator fallback miss item=%llu", static_cast<unsigned long long>(itemId));
+              orig_purchase_proto_handle(selfStrong, _cmd, taskStrong, metricsStrong,
+                                         synthDict ?: origDecoded, wrapped);
+            }
+          }
+        });
+        return;
+      }
+    }
+
     if (g_is_appstored && dd_is_buy_path(path) && httpSt == 500 &&
         ![decodedObj isKindOfClass:[NSDictionary class]]) {
       uint64_t itemId = 0;
@@ -3358,7 +3475,7 @@ static void hook_purchase_proto_handle(id self, SEL _cmd, id task, id metrics, i
               }
               logf("Configurator buyProduct fallback miss (%s) item=%llu err=%s",
                    reasonTag, static_cast<unsigned long long>(itemId), cfgErr.UTF8String ?: "unknown");
-              sessionMissing = [cfgErr hasPrefix:@"HTTP 401"];
+              sessionMissing = configurator_auth_error(cfgErr);
               return false;
             }
           };
@@ -3392,8 +3509,9 @@ static void hook_purchase_proto_handle(id self, SEL _cmd, id task, id metrics, i
                 if (acquire()) return;
               }
               id answer = origDecoded;
-              if (isIncompat && configurator_signed_out()) {
-                logf("Configurator session missing: pointing the dialog to the iAuth app");
+              if (isIncompat && configurator_needs_sign_in()) {
+                if (sessionMissing) configurator_erase_stale_session();
+                logf("Configurator session missing or stale: pointing the dialog to the iAuth app");
                 answer = ask_for_configurator_sign_in(origDecoded);
               }
               if (orig_purchase_proto_handle) {
@@ -5574,6 +5692,22 @@ static NSDictionary* fp_extract_mis_info_from_macho(NSString* execPath, NSString
 }
 
 static id (*orig_mi_validate_sig)(id, SEL, NSURL*, NSDictionary*, NSError* __autoreleasing*) = nullptr;
+static BOOL (*orig_mi_validate_itunes_metadata)(id, SEL, NSError* __autoreleasing*) = nullptr;
+// App Store downloads obtained through the iOS-catalog acquisition path can carry an
+// iTunesMetadata option whose bundleVersion reflects a different storefront/version.
+// The metadata is cosmetic; ignore validation failure here so MIInstaller accepts
+// the decrypted IPA.
+static BOOL hook_mi_validate_itunes_metadata(id self, SEL _cmd, NSError* __autoreleasing* errorOut) {
+  NSError* origErr = nil;
+  if (orig_mi_validate_itunes_metadata && orig_mi_validate_itunes_metadata(self, _cmd, &origErr)) {
+    return YES;
+  }
+  logf("installd ignoring iTunesMetadata mismatch domain=%s code=%ld",
+       origErr.domain.UTF8String ?: "none", static_cast<long>(origErr.code));
+  if (errorOut) *errorOut = nil;
+  return YES;
+}
+
 static id hook_mi_validate_sig(id self, SEL _cmd, NSURL* url, NSDictionary* options,
                                NSError* __autoreleasing* errorOut) {
   NSError* origErr = nil;
@@ -7030,6 +7164,15 @@ void install_all_hooks() {
   if (g_is_installd) {
     added += hook_method("MICodeSigningVerifier", "_validateSignatureAndCopyInfoForURL:withOptions:error:",
                          true, (IMP)hook_mi_validate_sig, (IMP*)&orig_mi_validate_sig);
+    bool itunes_meta_hooked = hook_method("MIInstallableBundle", "_validateITunesMetadataOptionWithError:",
+                                          false, (IMP)hook_mi_validate_itunes_metadata,
+                                          (IMP*)&orig_mi_validate_itunes_metadata);
+    if (!itunes_meta_hooked) {
+      itunes_meta_hooked = hook_method("MIInstaller", "_validateITunesMetadataOptionWithError:",
+                                       false, (IMP)hook_mi_validate_itunes_metadata,
+                                       (IMP*)&orig_mi_validate_itunes_metadata);
+    }
+    added += itunes_meta_hooked ? 1 : 0;
   }
 
   pthread_mutex_unlock(&g_hook_mu);

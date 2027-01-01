@@ -2,7 +2,7 @@
 
 `dev.idroid.ext.appleauth` (**iAuth**) is an add-on `.deb` package for **iDroid** (`dev.idroid.panel`, `iPhone14,7` / `24B156`) and **O3 1513 / iPhone Duo** (`dev.idroid.o3`, `iPhone19,4` / `24B91034`) running `iOS 27.2.1` on arm64 Android. It enables standalone Apple Account, iCloud, and App Store support directly on device—with no tethered Mac required.
 
-This repository (`zygame/iauth`, primary branch `main`, current release **`0.8.2-duo2`**) tracks upstream [`tiann/iauth`](https://github.com/tiann/iauth) (synced to **`v0.8.2`** / `b8e4bf4`) and adds O3 / iPhone Duo deployment tooling, self-hosted APT repository publishing, and fork-specific metadata/CI workflows.
+This repository (`zygame/iauth`, primary branch `main`, current release **`0.9.0-duo1`**) tracks upstream [`tiann/iauth`](https://github.com/tiann/iauth) (synced to **`v0.9.0`** / `52fdb79`) and adds O3 / iPhone Duo deployment tooling, self-hosted APT repository publishing, and fork-specific metadata/CI workflows.
 
 - **APT Repo & Guides (This Fork):** [new.zyga.me/iauth](https://new.zyga.me/iauth/) · [中文教程](https://new.zyga.me/iauth/zh/) · [Releases](https://github.com/zygame/iauth/releases)
 - **Upstream Project:** [tiann/iauth](https://github.com/tiann/iauth) · [iauth.cc](https://iauth.cc/)
@@ -53,21 +53,28 @@ This repository (`zygame/iauth`, primary branch `main`, current release **`0.8.2
 
 ## O3 / iPhone Duo & Fork Changes
 
-`main` is the primary branch of `zygame/iauth` (promoted from `feat/o3-iphone-duo`). The current release is **`0.8.2-duo2`**, based on upstream `tiann/iauth v0.8.2` (`b8e4bf4`).
+`main` is the primary branch of `zygame/iauth` (promoted from `feat/o3-iphone-duo`). The current release is **`0.9.0-duo1`**, based on upstream `tiann/iauth v0.9.0` (`52fdb79`).
 
 ### Fork-Specific Additions
 
-- **GSA Anisette provisioning fix (`0.8.2-duo2`, `src/idroid_anisetted.mm`)**: Sends coherent Xcode app identity headers (`Accept: text/x-xml-plist`, `X-Apple-Client-App-Name: Xcode`, `X-Apple-I-Client-Bundle-Id`, `X-Apple-App-Info`, `X-Xcode-Version`) and matching `X-Apple-I-SRL-NO` on GSA `lookup` / `midStartProvisioning` / `midFinishProvisioning`, and automatically invalidates legacy `Setup`-provisioned `gsa_profile.bin` once on startup to resolve Apple's late-December 2026 HTTP 433 / `nat_erase` sign-in rejections (ref [`tiann/iauth#46`](https://github.com/tiann/iauth/issues/46), [`ianis58/iauth#1`](https://github.com/ianis58/iauth/pull/1), [`Derrors/iphone-control#466`](https://github.com/Derrors/iphone-control/pull/466)).
+- **GSA provisioning profile hardening (`src/idroid_anisetted.mm`)**: Upstream `v0.9.0` (PR #56) now ships the Xcode app identity headers (`Accept: text/x-xml-plist`, `X-Apple-Client-App-Name: Xcode`, `X-Apple-I-Client-Bundle-Id`, `X-Apple-App-Info`, `X-Xcode-Version`) and `X-Apple-I-SRL-NO` that this fork first added in `0.8.2-duo2`; the fork keeps its `gsa_prov_headers_version` marker so a legacy `Setup`-provisioned `gsa_profile.bin` is invalidated once on startup and re-provisioned with the Xcode headers (refs [`tiann/iauth#46`](https://github.com/tiann/iauth/issues/46), [`ianis58/iauth#1`](https://github.com/ianis58/iauth/pull/1), [`Derrors/iphone-control#466`](https://github.com/Derrors/iphone-control/pull/466)).
 
 - **O3 / iPhone Duo deployment tooling (`scripts/deploy.py` & `scripts/test_deploy.py`)**:
   - Adds `--app {panel,o3}` and `--guest {phone,duo}` (`iPhone19,4` / `24B91034`, `files/duo/root`), plus per-model `panel.xml` (`sileo_enabled_*` and `tweaks_enabled_*`) checks on O3.
   - Adds read-only `--check` preflight mode and automatic root `su` fallback when `run-as` is unavailable on non-debuggable release APKs.
   - Auto-detects RootHide (`.jbroot-*` / `iphoneos-arm64e`) vs Rootless (`/var/jb` / `iphoneos-arm64`), detects whether `libikernel.so` expects `--packages` or `--sileo`, verifies `ellekit` is installed, installs offline via `dpkg --no-triggers -i` (avoiding offline `uicache` FIFO hangs), cleans up lingering `idroid-anisette*` / `idroid-nacd*` / `idroid-fairplay*` processes, and includes 10 unit tests.
 - **Fork-only APT repository & Xcode CI publishing**:
-  - `https://new.zyga.me/iauth/` (backed by GitHub Pages via [`.github/workflows/sileo-repo.yml`](.github/workflows/sileo-repo.yml) and [`.github/workflows/release.yml`](.github/workflows/release.yml) on `macos-latest` Xcode) hosts **only adapted fork `.deb` builds** (never raw upstream `.deb` packages) and indexes official upstream ElleKit externally.
+  - `https://new.zyga.me/iauth/` (backed by GitHub Pages via [`.github/workflows/sileo-repo.yml`](.github/workflows/sileo-repo.yml) and [`.github/workflows/release.yml`](.github/workflows/release.yml) on `macos-15` Xcode) hosts **only adapted fork `.deb` builds** (never raw upstream `.deb` packages) and indexes official upstream ElleKit externally.
   - Adds LF line-ending and trailing-newline validation for `DEBIAN/control` in `release.yml`.
 - **Fork metadata, site & in-app links**:
   - `DEBIAN/control`, Sileo depiction (`repo/depiction/dev.idroid.ext.appleauth.json`), bilingual website (`site/`), the iAuth app **View Instructions** button (`openDocs`), and the `ICLOUD_UNSUPPORTED_DEVICE` alert button all point to `zygame/iauth` (`main`) and `https://new.zyga.me/iauth/`.
+
+### Synced Upstream `v0.9.0` Highlights
+
+- **PR #56** (`v0.9.0`): Sends Xcode app identity headers and the device serial on GSA provisioning requests (the same fix this fork shipped in `0.8.2-duo2`), ending the late-December 2026 Apple HTTP 433 / `nat_erase` sign-in loop.
+- **PR #60** (`v0.9.0`): `idroid-anisetted`, `idroid-nacd`, and `idroid-fairplayd` reject browser-originated requests with `403` (`Origin` present, `Sec-Fetch-Site` other than `none`, or non-loopback `Host`), and `/store/erase` / `/md/erase` are POST-only.
+- **PR #54** (`v0.9.0`): Aligns Apple Account settings (`/appleid/settings/`) GSA requests for iOS RemoteUI (iPhone Client-Info, drops `X-Apple-GS-Token`), signs subscription `offers/device` requests with NAC, falls back to the Configurator channel when `/up/updateProduct` fails (App Store update button no longer reverts), and ignores `iTunesMetadata` version mismatches when installing decrypted IPAs.
+- **PR #61** (`v0.9.0`): Detects stale or rejected (HTTP 401, including wrapped in HTTP 502) Configurator sessions, erases them, and prompts the user to sign in again in iAuth.
 
 ### Synced Upstream `v0.8.0`–`v0.8.2` Highlights
 
@@ -249,7 +256,7 @@ Release workflow on `main`:
 
 1. Bump `Version:` in `DEBIAN/control` (keep LF line endings and a trailing newline), commit, and push to `main`.
 2. Tag and push: `git tag -a v<Version> -m "Release v<Version>" && git push origin v<Version>`.
-3. [`.github/workflows/release.yml`](.github/workflows/release.yml) compiles both `iphoneos-arm64` and `iphoneos-arm64e` `.deb` packages on `macos-latest` Xcode, verifies architectures/contents, publishes the GitHub Release, and invokes [`.github/workflows/sileo-repo.yml`](.github/workflows/sileo-repo.yml) to update `https://new.zyga.me/iauth/`. Changes to `repo/` or `site/` pushed directly to `main` also refresh GitHub Pages automatically.
+3. [`.github/workflows/release.yml`](.github/workflows/release.yml) compiles both `iphoneos-arm64` and `iphoneos-arm64e` `.deb` packages on `macos-15` Xcode, verifies architectures/contents, publishes the GitHub Release, and invokes [`.github/workflows/sileo-repo.yml`](.github/workflows/sileo-repo.yml) to update `https://new.zyga.me/iauth/`. Changes to `repo/` or `site/` pushed directly to `main` also refresh GitHub Pages automatically.
 
 ---
 
